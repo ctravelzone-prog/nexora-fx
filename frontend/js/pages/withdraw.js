@@ -40,10 +40,11 @@ Pages.withdraw=async function(){
     const mainMaxCents=Math.min(b.main_cents, b.total_deposited_cents||0);
     const blocked=me.user?.blocks?.includes('withdraw');
     const wdEnabled=App.state.settings?.withdraw_enabled!=='0' && !blocked;
-    // Main Balance switch (Admin Panel, v128.22): OFF hides the Main form
-    // and shows a clear status message; Profit withdrawals keep working.
+    // Main Balance switch (Admin Panel, v128.22/23): OFF hides the whole
+    // Main section (no card, no message); Profit takes the full width.
+    // ON again brings the section back. Profit keeps working either way.
     const mainEnabled=wdEnabled && App.state.settings?.main_withdraw_enabled!=='0';
-    const mainCardBody=mainEnabled?`
+    const mainCardBody=`
           <p class="text-xs text-gray-400 mb-4">From Main Balance only — ${utils.fmtMoney(b.main_cents)} available · Max ${utils.fmtMoney(mainMaxCents)} (your total deposited)</p>
           ${locked?`<div class="alert-warning mb-3 text-sm"><strong>🔒 Locked until ${info.unlock_date||'—'}</strong> · ${info.months_remaining||0} months remaining<div class="mt-2 h-1.5 bg-gray-200 rounded-full"><div class="h-full bg-orange-500 rounded-full" style="width:${Math.max(5,100-((info.months_remaining||0)/3*100))}%"></div></div></div>`:''}
           <p class="text-sm mb-3">${locked?'<strong>'+info.early_fee_percent+'% deducted</strong> until lock expires.':(fee>0?'<strong>'+fee+'% fee applies</strong> on every withdraw.':'No fee — lock has expired.')}</p>
@@ -55,16 +56,15 @@ Pages.withdraw=async function(){
             ${addrChips('main-wd-form')}
             <div id="main-err" class="alert-danger hidden"></div>
             <button type="submit" id="main-btn" class="btn-primary">Submit Main Withdraw</button>
-          </form>`
-        :`<div class="alert-warning text-sm">Main Balance withdrawals are currently disabled. Please try again later or contact support.</div>`;
+          </form>`;
     Components.layout(`<div class="max-w-4xl">
       <div class="flex items-center gap-3 mb-6"><button onclick="history.back()" class="p-2 rounded-lg hover:bg-gray-100">${svgIcons.arrow_left}</button><h1 class="text-xl font-bold">Withdraw</h1><button onclick="App.navigate('/history?tab=wd')" class="ml-auto btn-secondary text-sm" style="padding:8px 16px">Withdraw History →</button></div>
       ${!wdEnabled?`<div class="alert-warning mb-4">${blocked?'Withdrawals are disabled for your account.':'Withdrawals are currently disabled.'} Please contact support.</div>`:''}
-      ${wdEnabled?`<div class="flex flex-col lg:grid lg:grid-cols-2 gap-4 lg:gap-6 two-col-layout">
-        <div class="card">
+      ${wdEnabled?`<div class="flex flex-col lg:grid ${mainEnabled?'lg:grid-cols-2':'lg:grid-cols-1'} gap-4 lg:gap-6 two-col-layout">
+        ${mainEnabled?`<div class="card">
           <h2 class="font-bold mb-1">Main Balance Withdraw</h2>
           ${mainCardBody}
-        </div>
+        </div>`:''}
         <div class="card">
           <h2 class="font-bold mb-1">Profit Balance Withdraw</h2>
           <p class="text-xs text-gray-400 mb-3">Your earned profit only — separate from Main</p>
