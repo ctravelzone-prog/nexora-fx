@@ -123,6 +123,9 @@ const api = {
 
   // Campaigns (v128.26): the active dashboard banner, if any.
   getActiveCampaign:()=>api.request('GET','/api/campaigns/active'),
+  // Trader Cut notices (v128.28): the active 72-hour banned-trader
+  // notices for this user.
+  getCutNotices:()=>api.request('GET','/api/trader-cut/notices'),
 
   // Withdraw: USDT BEP20 only, from Main Balance. Profit Balance has a
   // $10 minimum; Main Balance withdrawn before 3 months loses 15%.

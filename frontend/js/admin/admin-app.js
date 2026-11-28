@@ -121,6 +121,7 @@ const AdminApp = {
       '/request-money': AdminPages.requestMoney,
       '/users': AdminPages.users,
       '/traders': AdminPages.traders,
+      '/trader-cut': AdminPages.traderCut,
       '/copies': AdminPages.copies,
       '/profit': AdminPages.profit,
       '/kyc': AdminPages.kyc,

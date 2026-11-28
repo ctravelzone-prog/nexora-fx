@@ -181,6 +181,7 @@ const AdminComponents = {
         </div>
         <div class="admin-nav-group" style="cursor:default">TRADING</div>
         ${link('/admin/traders','Traders')}
+        ${link('/admin/trader-cut','Trader Cut')}
         ${link('/admin/showcase','Showcase Accounts')}
         <div class="admin-nav-group" style="cursor:default">SUPPORT</div>
         ${link('/admin/tickets','Support Tickets',(b.tickets||0)+(b.messages||0))}

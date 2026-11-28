@@ -46,6 +46,10 @@ const adminApi = {
   getUserBans:()=>api.request('GET','/api/admin/user-bans',null,true),
   banUser:(d)=>api.request('POST','/api/admin/user-bans',d,true),
   unbanUser:(id,d)=>api.request('POST',`/api/admin/user-bans/${id}/unban`,d||{},true),
+  // Trader Cut (v128.28): per-trader copied totals, cut at -100%.
+  getTraderCut:()=>api.request('GET','/api/admin/trader-cut',null,true),
+  cutTrader:(id,d)=>api.request('POST',`/api/admin/trader-cut/${id}/cut`,d,true),
+  deleteCutNotices:(id)=>api.request('DELETE',`/api/admin/trader-cut/cuts/${id}/notices`,null,true),
   // Campaigns (v128.26): admin-managed dashboard banners.
   getCampaigns:()=>api.request('GET','/api/admin/campaigns',null,true),
   createCampaign:(d)=>api.request('POST','/api/admin/campaigns',d,true),
