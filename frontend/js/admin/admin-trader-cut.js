@@ -15,13 +15,13 @@ AdminPages.traderCut=async function(){
       :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626">Cut — 100% Loss</button>');
     const shown=(t.copiers||[]).slice(0,3);
     const more=(t.copiers||[]).length-shown.length;
-    const copiers=shown.map(c=>'<div style="font-size:12px;white-space:nowrap">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+' <b>'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
-    return '<tr><td><div style="display:flex;align-items:center;gap:8px">'+utils.avatar(t.name||'',t.avatar,32)+'<div><b>'+t.name+'</b><div style="font-size:11px;color:var(--muted)">@'+(t.username||'')+'</div></div></div></td>'
-      +'<td style="font-weight:800">'+f(t.realTotalCents)+'<div style="font-size:11px;color:var(--muted);font-weight:400">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
-      +'<td>'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
-      +'<td style="font-weight:800">'+f(t.totalCents)+'</td>'
-      +'<td>'+copiers+'</td>'
-      +'<td>'+action+'</td></tr>';
+    const copiers=shown.map(c=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis;min-width:0">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b style="white-space:nowrap">'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
+    return '<tr><td style="vertical-align:top"><div style="display:flex;align-items:center;gap:8px">'+utils.avatar(t.name||'',t.avatar,32)+'<div><b>'+t.name+'</b><div style="font-size:11px;color:var(--muted)">@'+(t.username||'')+'</div></div></div></td>'
+      +'<td style="font-weight:800;vertical-align:top">'+f(t.realTotalCents)+'<div style="font-size:11px;color:var(--muted);font-weight:400">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
+      +'<td style="vertical-align:top">'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
+      +'<td style="font-weight:800;vertical-align:top">'+f(t.totalCents)+'</td>'
+      +'<td style="vertical-align:top;min-width:200px;max-width:280px">'+copiers+'</td>'
+      +'<td style="vertical-align:top">'+action+'</td></tr>';
   }).join('');
   const hist=d.cuts.map(c=>{
     return '<tr><td style="font-size:12px">'+utils.fmtDate(c.created_at)+'</td><td><b>'+c.trader_name+'</b></td>'
