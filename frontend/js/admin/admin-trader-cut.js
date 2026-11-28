@@ -12,7 +12,7 @@ AdminPages.traderCut=async function(){
   const rows=d.traders.map(t=>{
     const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'
       :(!t.users?'<span class="badge">No copies</span>'
-      :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626">Cut — 100% Loss</button>');
+      :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626;white-space:nowrap">Cut — 100% Loss</button>');
     const shown=(t.copiers||[]).slice(0,3);
     const more=(t.copiers||[]).length-shown.length;
     const copiers=shown.map(c=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis;min-width:0">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b style="white-space:nowrap">'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
@@ -20,7 +20,7 @@ AdminPages.traderCut=async function(){
       +'<td style="font-weight:800;vertical-align:top">'+f(t.realTotalCents)+'<div style="font-size:11px;color:var(--muted);font-weight:400">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
       +'<td style="vertical-align:top">'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
       +'<td style="font-weight:800;vertical-align:top">'+f(t.totalCents)+'</td>'
-      +'<td style="vertical-align:top;min-width:200px;max-width:280px">'+copiers+'</td>'
+      +'<td class="cut-copiers">'+copiers+'</td>'
       +'<td style="vertical-align:top">'+action+'</td></tr>';
   }).join('');
   const hist=d.cuts.map(c=>{
@@ -29,19 +29,20 @@ AdminPages.traderCut=async function(){
       +'<td>'+f(c.showcase_cut_cents)+'</td>'
       +'<td>'+f(c.custom_balance_cents)+'</td>'
       +'<td>'+c.activeNotices+' active</td>'
-      +'<td>'+(c.activeNotices?'<button onclick="AdminPages._delCutNotices('+c.id+')" class="btn-secondary text-sm" style="width:auto;padding:6px 12px">Remove Notice</button>':'<span style="font-size:12px;color:var(--muted)">expired</span>')+'</td></tr>';
+      +'<td>'+(c.activeNotices?'<button onclick="AdminPages._delCutNotices('+c.id+')" class="btn-secondary text-sm" style="width:auto;padding:6px 12px;white-space:nowrap">Remove Notice</button>':'<span style="font-size:12px;color:var(--muted)">expired</span>')+'</td></tr>';
   }).join('');
   AdminComponents.layout(
-    '<div class="flex items-center gap-3 mb-4"><h2 class="font-bold text-lg">Trader Cut</h2><span class="badge badge-red">-100% Loss</span></div>'
+    '<style>.cut-table{width:100%}.cut-stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;max-width:640px}.cut-copiers{vertical-align:top;min-width:200px;max-width:280px}@media(max-width:768px){.cut-table th,.cut-table td{padding:6px!important}.cut-copiers{min-width:170px;max-width:230px}}@media(max-width:480px){.cut-stats{grid-template-columns:1fr}}</style>'
+    +'<div class="flex items-center gap-3 mb-4"><h2 class="font-bold text-lg">Trader Cut</h2><span class="badge badge-red">-100% Loss</span></div>'
     +'<p class="text-sm text-gray-500 mb-4" style="max-width:640px">Cut a trader and every user copying them loses the FULL copied amount that day — the principal is lost, nothing returns to Main Balance. The trader\'s plan is deleted and the trader is banned from Nexora. Affected users get a notification and a 72-hour dashboard notice.</p>'
-    +'<div class="grid grid-cols-2 gap-4 mb-4" style="max-width:640px">'
+    +'<div class="cut-stats">'
     +'<div class="card"><div style="font-size:12px;color:var(--muted)">COMPANY PROFIT FROM CUTS</div><div style="font-size:24px;font-weight:800;color:#16A34A">'+f(d.companyProfitCents)+'</div><div style="font-size:12px;color:var(--muted)">Real $ cut from users, all time</div></div>'
     +'<div class="card"><div style="font-size:12px;color:var(--muted)">TOTAL CUTS</div><div style="font-size:24px;font-weight:800">'+d.cuts.length+'</div><div style="font-size:12px;color:var(--muted)">Traders cut at -100%</div></div>'
     +'</div>'
     +'<div class="card mb-4"><h3 class="font-bold mb-3">Traders — Total Copied</h3>'
-    +'<div style="overflow-x:auto"><table class="min-w-full text-sm"><thead><tr><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Copied (Real)</th><th style="text-align:left;padding:8px">Copied (Showcase)</th><th style="text-align:left;padding:8px">Total</th><th style="text-align:left;padding:8px">Copied by</th><th style="text-align:left;padding:8px">Action</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'
+    +'<div style="overflow-x:auto"><table class="cut-table text-sm"><thead><tr><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Copied (Real)</th><th style="text-align:left;padding:8px">Copied (Showcase)</th><th style="text-align:left;padding:8px">Total</th><th style="text-align:left;padding:8px">Copied by</th><th style="text-align:left;padding:8px">Action</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'
     +(d.cuts.length?'<div class="card"><h3 class="font-bold mb-3">Cut History</h3>'
-    +'<div style="overflow-x:auto"><table class="min-w-full text-sm"><thead><tr><th style="text-align:left;padding:8px">Date</th><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Real $ Cut</th><th style="text-align:left;padding:8px">Showcase $ Cut</th><th style="text-align:left;padding:8px">Balance Shown</th><th style="text-align:left;padding:8px">72h Notice</th><th style="text-align:left;padding:8px"></th></tr></thead><tbody>'+hist+'</tbody></table></div></div>':'')
+    +'<div style="overflow-x:auto"><table class="cut-table text-sm"><thead><tr><th style="text-align:left;padding:8px">Date</th><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Real $ Cut</th><th style="text-align:left;padding:8px">Showcase $ Cut</th><th style="text-align:left;padding:8px">Balance Shown</th><th style="text-align:left;padding:8px">72h Notice</th><th style="text-align:left;padding:8px"></th></tr></thead><tbody>'+hist+'</tbody></table></div></div>':'')
     ,'Trader Cut');
 };
 
