@@ -57,7 +57,7 @@ function cutTraderCopies(db, traderId, traderName, day, yr, mo, customBalanceCen
         `Trader Cut — ${traderName} lost 100% of balance`,
         `Copy Invested -= $${H.fmtC(amount)} (100% loss — principal lost, nothing returned to Main)`);
     }
-    const msg = `Your $${H.fmtC(amount)} copy on ${traderName} lost 100% of its balance. ${traderName} has been banned from Nexora FX.` + (customBalanceCents > 0 ? ` Total trader balance lost: $${H.fmtC(customBalanceCents)}.` : '');
+    const msg = `Your $${H.fmtC(amount)} copy on ${traderName} lost 100% of its balance. ${traderName} has been banned from Nexora FX.`;
     insN.run(cp.user_id, `${traderName} lost 100% of balance`, msg, 'warning', '/dashboard');
     db.prepare('UPDATE traders SET followers=CASE WHEN followers>0 THEN followers-1 ELSE 0 END WHERE id=?').run(traderId);
     totalCut += amount;
@@ -127,12 +127,18 @@ function cutTrader(traderId, opts) {
 
 // Per-trader copied totals for the admin Cut page: every trader
 // (including hidden ones) with the total $ currently copied to them
-// (real + showcase), how many users, and whether they were already cut.
+// (real + showcase), how many users, whether they were already cut,
+// and the per-user breakdown (v128.30) — each copier's username, Real
+// or Showcase badge, and their copied amount, biggest first.
 function getTraderCutTotals() {
   const mainDb = getMainDb();
   const scDb = getShowcaseDb();
   const traders = mainDb.prepare('SELECT id, name, username, avatar, is_hidden FROM traders ORDER BY name').all();
   const cutIds = new Set(mainDb.prepare('SELECT trader_id FROM trader_cuts').all().map(r => r.trader_id));
+  const copierRows = (db, isShowcase) => db.prepare(
+    `SELECT c.trader_id, u.username, c.amount_cents FROM copies c JOIN users u ON u.id=c.user_id WHERE c.status='active' ORDER BY c.amount_cents DESC`
+  ).all().map(r => ({ trader_id: r.trader_id, username: r.username, is_showcase: isShowcase ? 1 : 0, amount_cents: r.amount_cents }));
+  const allCopiers = copierRows(mainDb, 0).concat(copierRows(scDb, 1));
   return traders.map(t => {
     const real = mainDb.prepare(`SELECT COALESCE(SUM(amount_cents),0) AS total, COUNT(*) AS users FROM copies WHERE trader_id=? AND status='active'`).get(t.id);
     const sc = scDb.prepare(`SELECT COALESCE(SUM(amount_cents),0) AS total, COUNT(*) AS users FROM copies WHERE trader_id=? AND status='active'`).get(t.id);
@@ -142,6 +148,7 @@ function getTraderCutTotals() {
       showcaseTotalCents: sc.total, showcaseUsers: sc.users,
       totalCents: real.total + sc.total, users: real.users + sc.users,
       alreadyCut: cutIds.has(t.id),
+      copiers: allCopiers.filter(c => c.trader_id === t.id).sort((a, b) => b.amount_cents - a.amount_cents),
     };
   });
 }

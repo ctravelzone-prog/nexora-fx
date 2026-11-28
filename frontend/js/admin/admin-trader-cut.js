@@ -13,10 +13,14 @@ AdminPages.traderCut=async function(){
     const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'
       :(!t.users?'<span class="badge">No copies</span>'
       :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626">Cut — 100% Loss</button>');
+    const shown=(t.copiers||[]).slice(0,3);
+    const more=(t.copiers||[]).length-shown.length;
+    const copiers=shown.map(c=>'<div style="font-size:12px;white-space:nowrap">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+' <b>'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
     return '<tr><td><div style="display:flex;align-items:center;gap:8px">'+utils.avatar(t.name||'',t.avatar,32)+'<div><b>'+t.name+'</b><div style="font-size:11px;color:var(--muted)">@'+(t.username||'')+'</div></div></div></td>'
       +'<td style="font-weight:800">'+f(t.realTotalCents)+'<div style="font-size:11px;color:var(--muted);font-weight:400">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
       +'<td>'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
       +'<td style="font-weight:800">'+f(t.totalCents)+'</td>'
+      +'<td>'+copiers+'</td>'
       +'<td>'+action+'</td></tr>';
   }).join('');
   const hist=d.cuts.map(c=>{
@@ -35,23 +39,36 @@ AdminPages.traderCut=async function(){
     +'<div class="card"><div style="font-size:12px;color:var(--muted)">TOTAL CUTS</div><div style="font-size:24px;font-weight:800">'+d.cuts.length+'</div><div style="font-size:12px;color:var(--muted)">Traders cut at -100%</div></div>'
     +'</div>'
     +'<div class="card mb-4"><h3 class="font-bold mb-3">Traders — Total Copied</h3>'
-    +'<div style="overflow-x:auto"><table class="min-w-full text-sm"><thead><tr><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Copied (Real)</th><th style="text-align:left;padding:8px">Copied (Showcase)</th><th style="text-align:left;padding:8px">Total</th><th style="text-align:left;padding:8px">Action</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'
+    +'<div style="overflow-x:auto"><table class="min-w-full text-sm"><thead><tr><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Copied (Real)</th><th style="text-align:left;padding:8px">Copied (Showcase)</th><th style="text-align:left;padding:8px">Total</th><th style="text-align:left;padding:8px">Copied by</th><th style="text-align:left;padding:8px">Action</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'
     +(d.cuts.length?'<div class="card"><h3 class="font-bold mb-3">Cut History</h3>'
     +'<div style="overflow-x:auto"><table class="min-w-full text-sm"><thead><tr><th style="text-align:left;padding:8px">Date</th><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Real $ Cut</th><th style="text-align:left;padding:8px">Showcase $ Cut</th><th style="text-align:left;padding:8px">Balance Shown</th><th style="text-align:left;padding:8px">72h Notice</th><th style="text-align:left;padding:8px"></th></tr></thead><tbody>'+hist+'</tbody></table></div></div>':'')
     ,'Trader Cut');
 };
 
-// Opens the Cut modal (v128.28): shows the impact, a custom balance
-// to display in the user notice, and the 72h notice text. One click
-// on the red button executes the cut — there is no undo.
+// Small Real / Showcase badge for a copier row (v128.30).
+AdminPages._copierBadge=function(isShowcase){
+  return isShowcase
+    ?'<span style="display:inline-block;font-size:10px;font-weight:700;color:#92400E;background:#FEF3C7;border:1px solid #FDE68A;border-radius:999px;padding:1px 7px;vertical-align:1px">SHOWCASE</span>'
+    :'<span style="display:inline-block;font-size:10px;font-weight:700;color:#166534;background:#DCFCE7;border:1px solid #BBF7D0;border-radius:999px;padding:1px 7px;vertical-align:1px">REAL</span>';
+};
+
+// Opens the Cut modal (v128.28, user list v128.30): shows who copied
+// this trader (each user with a Real/Showcase badge and amount), the
+// real + showcase totals separately, a custom balance to display in
+// the user notice, and the 72h notice text. One click on the red
+// button executes the cut — there is no undo.
 AdminPages._cutTrader=function(id){
   const t=AdminPages._cutData.traders.find(x=>x.id===id);
   if(!t) return;
   const f=utils.fmtMoney;
   const totalDollars=(t.totalCents/100).toFixed(2);
+  const copierRows=(t.copiers||[]).map(c=>'<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid #FEE2E2"><span>'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b>'+f(c.amount_cents)+'</b></div>').join('');
   utils.showModal('<div class="modal"><h2 class="font-bold mb-3" style="color:#DC2626">Cut '+t.name+' — 100% Loss?</h2>'
-    +'<div class="card mb-3" style="background:#FEF2F2;border:1px solid #FECACA"><div class="text-sm"><b>'+t.users+' user'+(t.users===1?'':'s')+'</b> will lose their full copy: <b>'+f(t.realTotalCents)+'</b> real + <b>'+f(t.showcaseTotalCents)+'</b> showcase.</div>'
-    +'<div class="text-sm mt-1">Principal is LOST — nothing returns to Main Balance. Trade History shows -100%. The trader\'s plan is deleted and the trader is banned from Nexora.</div></div>'
+    +'<div class="card mb-3" style="background:#FEF2F2;border:1px solid #FECACA"><div class="text-sm"><b>'+t.users+' user'+(t.users===1?'':'s')+'</b> will lose their full copy.</div>'
+    +'<div class="text-sm mt-1">Real balance: <b>'+f(t.realTotalCents)+'</b> ('+t.realUsers+' user'+(t.realUsers===1?'':'s')+') · Showcase balance: <b>'+f(t.showcaseTotalCents)+'</b> ('+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+')</div>'
+    +'<div class="text-sm mt-1">Principal is LOST — nothing returns to Main Balance. Trade History shows -100%. The trader\'s plan is deleted and the trader is banned from Nexora.</div>'
+    +(copierRows?'<div class="mt-2"><div style="font-size:11px;font-weight:700;color:#991B1B;letter-spacing:.04em;margin-bottom:2px">COPIED BY</div>'+copierRows+'</div>':'')
+    +'</div>'
     +'<label class="input-label">Custom Balance to Show ($) — the total shown in the user notice</label><input id="cut-cb" type="number" min="0" step="0.01" class="input-field mb-3" value="'+totalDollars+'">'
     +'<label class="input-label">Dashboard Notice (shown to affected users for 72 hours)</label><textarea id="cut-nt" rows="3" class="input-field mb-3">⚠️ '+t.name+' lost 100% of its balance and has been banned from Nexora FX.</textarea>'
     +'<div id="cut-e" class="alert-danger hidden mb-2"></div>'
