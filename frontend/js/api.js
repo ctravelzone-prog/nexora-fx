@@ -56,7 +56,13 @@ const api = {
     }
     finally { clearTimeout(to); }
     const json=await res.json().catch(()=>({}));
-    if(!res.ok){ if(res.status===401&&admin) api._adminAuthFail(path); const _e=new Error(json.error||`HTTP ${res.status}`); _e.status=res.status; if(json.suggestion) _e.suggestion=json.suggestion; throw _e; }
+    if(!res.ok){ if(res.status===401&&admin) api._adminAuthFail(path); const _e=new Error(json.error||`HTTP ${res.status}`); _e.status=res.status; if(json.suggestion) _e.suggestion=json.suggestion; _e.data=json;
+      // Banned account (v128.27): the session is dead. Clear the user
+      // token and send the user to the login page, where the Account
+      // Banned screen is shown from the saved ban info. The login
+      // endpoint itself is excluded — its own catch shows the screen.
+      if(!admin&&res.status===403&&json.banned&&!path.includes('/api/auth/login')){ api.clearToken(); try{ sessionStorage.setItem('nx_banned',JSON.stringify(json)); }catch(e){} window.location.href='/login'; }
+      throw _e; }
     return json;
   },
 

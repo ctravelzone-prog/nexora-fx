@@ -94,6 +94,7 @@ app.use('/api/admin/traders', require('./routes/admin/traders'));
 app.use('/api/admin/profit', require('./routes/admin/profit'));
 app.use('/api/admin/settings', require('./routes/admin/settings'));
 app.use('/api/admin/campaigns', require('./routes/admin/campaigns'));
+app.use('/api/admin/user-bans', require('./routes/admin/userBans'));
 app.use('/api/campaigns', require('./routes/campaigns'));
 app.use('/api/admin/kyc', require('./routes/admin/kyc'));
 app.use('/api/admin/tickets', require('./routes/admin/tickets'));

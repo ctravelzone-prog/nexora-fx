@@ -71,7 +71,11 @@ Pages._useUsername=function(u){const el=document.querySelector('#reg-form [name=
 
 // Login page. Calls api.login, handles 2FA, forced password change,
 // then loads the balance and redirects to the saved destination.
+// A banned account (v128.27) gets the Account Banned screen instead.
 Pages.login=function(){
+  // Session invalidated by a ban while logged in (api.request saved
+  // the ban info and redirected here): show the banned screen at once.
+  try{const saved=JSON.parse(sessionStorage.getItem('nx_banned')||'null');if(saved&&saved.banned){sessionStorage.removeItem('nx_banned');Pages._showBanned(saved);return;}}catch(e){}
   document.getElementById('app').innerHTML=Templates.login();
   document.getElementById('login-form').onsubmit=async(e)=>{
     e.preventDefault();
@@ -110,11 +114,36 @@ Pages.login=function(){
       sessionStorage.removeItem('nx_redirect');
       App.navigate(redirect);
     }catch(ex){
+      // Banned account (v128.27): show the Account Banned screen with
+      // the status, the specific reason and the appeal text.
+      if(ex.data&&ex.data.banned){Pages._showBanned(ex.data);return;}
       err.textContent=ex.message;
       err.classList.remove('hidden');
     }
     utils.loading(btn,false);
   };
+};
+
+// Account Banned screen (v128.27): shown when a banned user tries to
+// log in, or when a logged-in session is killed by a ban. Shows the
+// account status, the specific ban reason, when it was banned, and the
+// support/appeal text. The internal admin note is never shown here.
+Pages._showBanned=function(ban){
+  const esc=(s)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const when=ban.banned_at?new Date(ban.banned_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  document.getElementById('app').innerHTML='<div style="max-width:480px;margin:60px auto 0;padding:0 16px">'
+    +'<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:16px;padding:28px 24px;text-align:center">'
+    +'<div style="font-size:44px;line-height:1">⛔</div>'
+    +'<h2 style="font-size:22px;font-weight:800;color:#991B1B;margin:14px 0 6px">Account Banned</h2>'
+    +'<p style="font-size:14px;color:#7F1D1D;margin:0 0 18px">This account has been banned and cannot access Nexora FX.</p>'
+    +'<div style="background:#fff;border:1px solid #FECACA;border-radius:12px;padding:14px 16px;text-align:left;font-size:14px">'
+    +'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span style="color:#6B7280">Account Status</span><b style="color:#DC2626">Banned</b></div>'
+    +'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span style="color:#6B7280">Reason</span><b style="text-align:right">'+esc(ban.reason_label||ban.reason||'—')+'</b></div>'
+    +(when?'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span style="color:#6B7280">Banned On</span><b>'+when+'</b></div>':'')
+    +'</div>'
+    +(ban.appeal_text?'<p style="font-size:13px;color:#6B7280;line-height:1.5;margin:16px 0 0">'+esc(ban.appeal_text)+'</p>':'')
+    +'<button onclick="Pages.login()" style="margin-top:20px;background:#DC2626;color:#fff;border:none;font-weight:700;font-size:14px;padding:11px 24px;border-radius:999px;cursor:pointer">Back to Login</button>'
+    +'</div></div>';
 };
 
 // Switch the forgot-password screen between the authenticator-code

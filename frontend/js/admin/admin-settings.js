@@ -35,6 +35,10 @@ AdminPages.settings=async function(){
         <div><label class="input-label">Announcement Bar</label><input name="announcement_bar" type="text" value="${s.announcement_bar||''}" class="input-field" placeholder="Leave empty to hide"></div>
         <div><label class="input-label">Footer About Text</label><textarea name="footer_about" class="input-field" rows="2">${s.footer_about||''}</textarea></div>
       </div>
+      <div class="card space-y-3"><h3 class="font-bold mb-2">Ban Appeal Text</h3>
+        <p class="text-xs text-gray-400">Shown on the Account Banned screen when a banned user tries to log in. Leave empty to use the default text.</p>
+        <div><label class="input-label">Support / Appeal Text</label><textarea name="ban_appeal_text" class="input-field" rows="2" placeholder="If you believe this is a mistake, please contact Nexora FX Support.">${(s.ban_appeal_text||'').replace(/</g,'&lt;')}</textarea></div>
+      </div>
       <div class="card space-y-3"><h3 class="font-bold mb-2">Header / Top Bar</h3>
         <p class="text-xs text-gray-400">Controls the top header bar (logo, brand name, Log In / Sign Up buttons) on the landing and public pages.</p>
         <div><label class="input-label">Brand Name</label><input name="header_brand_name" type="text" value="${(s.header_brand_name||'Nexora FX').replace(/"/g,'&quot;')}" class="input-field" placeholder="Nexora FX" oninput="AdminPages._renderBrandColors()"></div>
@@ -61,7 +65,7 @@ AdminPages.settings=async function(){
       e.preventDefault();const f=e.target,err=document.getElementById('set-err'),btn=document.getElementById('set-btn');
       err.classList.add('hidden');utils.loading(btn,true);
       const _cols=[...document.querySelectorAll('#brand-colors input[type="color"]')].map(c=>c.value);
-      try{await adminApi.saveSettings({hero_title:f.hero_title.value,hero_subtitle:f.hero_subtitle.value,announcement_bar:f.announcement_bar.value,footer_about:f.footer_about.value,header_brand_name:f.header_brand_name.value,header_brand_word_colors:JSON.stringify(_cols),header_tagline:f.header_tagline.value,header_bg:f.header_bg.value,header_show_login:f.header_show_login.checked?'1':'0',header_show_signup:f.header_show_signup.checked?'1':'0'});utils.toast('Settings saved!','success');}
+      try{await adminApi.saveSettings({hero_title:f.hero_title.value,hero_subtitle:f.hero_subtitle.value,announcement_bar:f.announcement_bar.value,footer_about:f.footer_about.value,ban_appeal_text:f.ban_appeal_text.value,header_brand_name:f.header_brand_name.value,header_brand_word_colors:JSON.stringify(_cols),header_tagline:f.header_tagline.value,header_bg:f.header_bg.value,header_show_login:f.header_show_login.checked?'1':'0',header_show_signup:f.header_show_signup.checked?'1':'0'});utils.toast('Settings saved!','success');}
       catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}
       utils.loading(btn,false);
     };

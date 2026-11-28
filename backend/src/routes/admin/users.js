@@ -24,7 +24,7 @@ const { adminAddBalance } = require('../../services/withdrawService');
 // GET / — all real users (showcase accounts excluded), newest first.
 router.get('/', authAdmin, (req,res)=>{
   const db=getDb(); const {search,kyc_status,limit=50,offset=0}=req.query;
-  let q='SELECT u.*,b.main_cents,b.copy_cents,b.profit_cents,b.total_deposited_cents FROM users u LEFT JOIN balances b ON u.id=b.user_id WHERE u.is_showcase=0';
+  let q='SELECT u.*,b.main_cents,b.copy_cents,b.profit_cents,b.total_deposited_cents,(SELECT reason FROM user_bans WHERE user_id=u.id AND is_active=1 LIMIT 1) AS ban_reason FROM users u LEFT JOIN balances b ON u.id=b.user_id WHERE u.is_showcase=0';
   const p=[];
   if(search){q+=' AND (u.full_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)';const s=`%${search}%`;p.push(s,s,s);}
   if(kyc_status){q+=` AND u.kyc_status='${kyc_status}'`;}
@@ -38,7 +38,10 @@ router.get('/:id', authAdmin, (req,res)=>{
   const user=db.prepare('SELECT u.*,b.main_cents,b.copy_cents,b.profit_cents,b.total_deposited_cents,b.total_withdrawn_cents FROM users u LEFT JOIN balances b ON u.id=b.user_id WHERE u.id=?').get(req.params.id);
   if(!user) return res.status(404).json({error:'User not found'});
   const copies=db.prepare(`SELECT c.*,t.name as trader_name FROM copies c JOIN traders t ON c.trader_id=t.id WHERE c.user_id=? AND c.status='active'`).all(user.id);
-  res.json({...user,copies});
+  // Active ban (v128.27), if any — with the reason label for the admin.
+  const { getActiveBan, BAN_REASONS } = require('../../services/banService');
+  const ban=getActiveBan(db,user.id);
+  res.json({...user,copies,ban: ban ? {...ban, reason_label: BAN_REASONS[ban.reason] || ban.reason} : null});
 });
 
 // Delete a user (fake/spam accounts). Super Admin only. Removes the user AND all

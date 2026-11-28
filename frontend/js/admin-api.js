@@ -42,6 +42,10 @@ const adminApi = {
   moveKYCField:(id,d)=>api.request('POST',`/api/admin/settings/kyc-control/fields/${id}/move`,d,true),
   getAuditLog:()=>api.request('GET','/api/admin/settings/audit-log',null,true),
   getReports:()=>api.request('GET','/api/admin/settings/reports',null,true),
+  // User bans (v128.27): full account ban with a reason, audit-logged.
+  getUserBans:()=>api.request('GET','/api/admin/user-bans',null,true),
+  banUser:(d)=>api.request('POST','/api/admin/user-bans',d,true),
+  unbanUser:(id,d)=>api.request('POST',`/api/admin/user-bans/${id}/unban`,d||{},true),
   // Campaigns (v128.26): admin-managed dashboard banners.
   getCampaigns:()=>api.request('GET','/api/admin/campaigns',null,true),
   createCampaign:(d)=>api.request('POST','/api/admin/campaigns',d,true),

@@ -123,6 +123,12 @@ router.post('/login', async (req,res)=>{
       }
     }
     if(!ok){ if(!await bcrypt.compare(password,user.password_hash)) return res.status(401).json({error:"Credentials doesn't match"}); ok=true; }
+// Banned accounts (v128.27): checked AFTER the password, so only the
+// real owner learns the account is banned. Refused with the ban reason
+// (the login page shows the Account Banned screen); no token is issued.
+    const { getActiveBan, banPayload } = require('../services/banService');
+    const ban = getActiveBan(db, user.id);
+    if(ban) return res.status(403).json({ error: 'Account Banned', ...banPayload(ban) });
 // 2FA is only enforced when the admin turned it on AND the user enabled
 // it. Without a TOTP code the login answers {require_2fa:true}.
     const g2=getMainDb().prepare(`SELECT value FROM site_settings WHERE key='user_2fa_enabled'`).get();

@@ -15,6 +15,7 @@
 // main DB — authAdmin reads getMainDb() explicitly.
 const jwt = require('jsonwebtoken');
 const { getDb, getMainDb, getShowcaseDb, als } = require('../models/database');
+const { getActiveBan, banPayload } = require('../services/banService');
 
 // Guard for user routes. Requires a JWT with type 'user' and an active
 // user row; sets req.user / req.userId / req.db / req.isShowcase and runs
@@ -33,6 +34,13 @@ function authUser(req, res, next) {
     const db = isShowcase ? getShowcaseDb() : getMainDb();
     const user = db.prepare('SELECT * FROM users WHERE id=? AND is_active=1').get(payload.userId);
     if (!user) return res.status(401).json({ error: 'User not found' });
+    // Banned accounts (v128.27): a ban blocks EVERY authenticated call —
+    // dashboard, deposit, withdraw, copy trading. The token is NOT
+    // renewed; the frontend clears it and shows the banned screen.
+    // Impersonation (admin Login as User) is deliberately NOT blocked
+    // here — it is an admin investigation tool.
+    const ban = getActiveBan(db, user.id);
+    if (ban) return res.status(403).json({ error: 'Account Banned', ...banPayload(ban) });
     req.user = user;
     req.userId = user.id;
     req.db = db;
@@ -109,6 +117,12 @@ function authImpersonation(req, res, next) {
     const db = isShowcase ? getShowcaseDb() : getMainDb();
     const user = db.prepare('SELECT * FROM users WHERE id=? AND is_active=1').get(payload.userId);
     if (!user) return res.status(401).json({ error: 'User not found' });
+    // Banned accounts (v128.27): a normal user token is blocked here
+    // too — every user route (dashboard, deposit, withdraw, copy) goes
+    // through this guard. Only an admin impersonation token (above)
+    // is exempt, so the admin can still inspect a banned account.
+    const ban = getActiveBan(db, user.id);
+    if (ban) return res.status(403).json({ error: 'Account Banned', ...banPayload(ban) });
     req.user = user;
     req.userId = user.id;
     req.db = db;
