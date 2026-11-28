@@ -39,13 +39,11 @@ Pages.withdraw=async function(){
     // Main withdrawal cap (v122): never more than the total deposited.
     const mainMaxCents=Math.min(b.main_cents, b.total_deposited_cents||0);
     const blocked=me.user?.blocks?.includes('withdraw');
-    const enabled=App.state.settings?.withdraw_enabled!=='0' && !blocked;
-    Components.layout(`<div class="max-w-4xl">
-      <div class="flex items-center gap-3 mb-6"><button onclick="history.back()" class="p-2 rounded-lg hover:bg-gray-100">${svgIcons.arrow_left}</button><h1 class="text-xl font-bold">Withdraw</h1><button onclick="App.navigate('/history?tab=wd')" class="ml-auto btn-secondary text-sm" style="padding:8px 16px">Withdraw History →</button></div>
-      ${!enabled?`<div class="alert-warning mb-4">${blocked?'Withdrawals are disabled for your account.':'Withdrawals are currently disabled.'} Please contact support.</div>`:''}
-      ${enabled?`<div class="flex flex-col lg:grid lg:grid-cols-2 gap-4 lg:gap-6 two-col-layout">
-        <div class="card">
-          <h2 class="font-bold mb-1">Main Balance Withdraw</h2>
+    const wdEnabled=App.state.settings?.withdraw_enabled!=='0' && !blocked;
+    // Main Balance switch (Admin Panel, v128.22): OFF hides the Main form
+    // and shows a clear status message; Profit withdrawals keep working.
+    const mainEnabled=wdEnabled && App.state.settings?.main_withdraw_enabled!=='0';
+    const mainCardBody=mainEnabled?`
           <p class="text-xs text-gray-400 mb-4">From Main Balance only — ${utils.fmtMoney(b.main_cents)} available · Max ${utils.fmtMoney(mainMaxCents)} (your total deposited)</p>
           ${locked?`<div class="alert-warning mb-3 text-sm"><strong>🔒 Locked until ${info.unlock_date||'—'}</strong> · ${info.months_remaining||0} months remaining<div class="mt-2 h-1.5 bg-gray-200 rounded-full"><div class="h-full bg-orange-500 rounded-full" style="width:${Math.max(5,100-((info.months_remaining||0)/3*100))}%"></div></div></div>`:''}
           <p class="text-sm mb-3">${locked?'<strong>'+info.early_fee_percent+'% deducted</strong> until lock expires.':(fee>0?'<strong>'+fee+'% fee applies</strong> on every withdraw.':'No fee — lock has expired.')}</p>
@@ -57,7 +55,15 @@ Pages.withdraw=async function(){
             ${addrChips('main-wd-form')}
             <div id="main-err" class="alert-danger hidden"></div>
             <button type="submit" id="main-btn" class="btn-primary">Submit Main Withdraw</button>
-          </form>
+          </form>`
+        :`<div class="alert-warning text-sm">Main Balance withdrawals are currently disabled. Please try again later or contact support.</div>`;
+    Components.layout(`<div class="max-w-4xl">
+      <div class="flex items-center gap-3 mb-6"><button onclick="history.back()" class="p-2 rounded-lg hover:bg-gray-100">${svgIcons.arrow_left}</button><h1 class="text-xl font-bold">Withdraw</h1><button onclick="App.navigate('/history?tab=wd')" class="ml-auto btn-secondary text-sm" style="padding:8px 16px">Withdraw History →</button></div>
+      ${!wdEnabled?`<div class="alert-warning mb-4">${blocked?'Withdrawals are disabled for your account.':'Withdrawals are currently disabled.'} Please contact support.</div>`:''}
+      ${wdEnabled?`<div class="flex flex-col lg:grid lg:grid-cols-2 gap-4 lg:gap-6 two-col-layout">
+        <div class="card">
+          <h2 class="font-bold mb-1">Main Balance Withdraw</h2>
+          ${mainCardBody}
         </div>
         <div class="card">
           <h2 class="font-bold mb-1">Profit Balance Withdraw</h2>
@@ -79,7 +85,7 @@ Pages.withdraw=async function(){
         </div>
       </div>` :''}</div>`,'Withdraw','');
 // Main withdraw submit. API: api.withdrawMain(). Goes to History on success.
-    if(enabled){document.getElementById('main-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('main-err'),btn=document.getElementById('main-btn');err.classList.add('hidden');utils.loading(btn,true);try{await api.withdrawMain({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Main withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};
+    if(mainEnabled){document.getElementById('main-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('main-err'),btn=document.getElementById('main-btn');err.classList.add('hidden');utils.loading(btn,true);try{await api.withdrawMain({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Main withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};
 // Profit withdraw submit. API: api.withdrawProfit(). Goes to History on success.
     document.getElementById('profit-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('profit-err'),btn=document.getElementById('profit-btn');err.classList.add('hidden');utils.loading(btn,true);try{await api.withdrawProfit({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Profit withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};}
   }catch(e){document.getElementById('app').innerHTML=`<p class="p-8 text-red-500">${e.message}</p>`;}

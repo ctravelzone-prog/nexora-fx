@@ -40,6 +40,7 @@ AdminPages.moneySettings=async function(){
         <div><label class="input-label">Referral Rate (%)</label><input name="ref" type="number" step="0.1" value="${parseInt(s.referral_bp)/100}" class="input-field"></div>
         <div><label class="input-label">Deposits</label><select name="dep" class="input-field"><option value="1" ${s.deposit_enabled==='1'?'selected':''}>Enabled</option><option value="0" ${s.deposit_enabled==='0'?'selected':''}>Disabled</option></select></div>
         <div><label class="input-label">Withdrawals</label><select name="wd" class="input-field"><option value="1" ${s.withdraw_enabled==='1'?'selected':''}>Enabled</option><option value="0" ${s.withdraw_enabled==='0'?'selected':''}>Disabled</option></select></div>
+        <div><label class="input-label">Main Balance Withdraw</label><label class="nx-sw"><input type="checkbox" name="main_wd" ${s.main_withdraw_enabled!=='0'?'checked':''}><span class="nx-sw-track"><span class="nx-sw-knob"></span></span><span class="nx-sw-state" id="main-wd-state">${s.main_withdraw_enabled!=='0'?'ON':'OFF'}</span></label><p class="text-xs text-gray-400 mt-1">OFF hides the Main withdraw form for all users and blocks new Main requests (Profit withdrawals keep working).</p></div>
       </div>
       <p class="text-xs text-gray-400">Profit Target is the 22-day cycle total for all users. Changing it rebalances this month's remaining days automatically; days already applied stay as they are.</p>
       <div id="me" class="alert-danger hidden"></div>
@@ -114,7 +115,7 @@ AdminPages.moneySettings=async function(){
       utils.confirm('Save money settings? Audit-logged.',async()=>{
         utils.loading(btn,true);
         // Convert percent inputs to basis points and dollar inputs to cents.
-        try{await adminApi.saveMoney({withdraw_early_fee_bp:Math.round(parseFloat(f.fee.value)*100),withdraw_regular_fee_bp:Math.round(parseFloat(f.rfee.value)*100),profit_target_bp:Math.round(parseFloat(f.ptarget.value)*100),withdraw_lock_months:parseInt(f.lock.value),profit_min_cents:Math.round(parseFloat(f.pmin.value)*100),referral_bp:Math.round(parseFloat(f.ref.value)*100),deposit_enabled:f.dep.value,withdraw_enabled:f.wd.value});utils.toast('Saved!','success');}
+        try{await adminApi.saveMoney({withdraw_early_fee_bp:Math.round(parseFloat(f.fee.value)*100),withdraw_regular_fee_bp:Math.round(parseFloat(f.rfee.value)*100),profit_target_bp:Math.round(parseFloat(f.ptarget.value)*100),withdraw_lock_months:parseInt(f.lock.value),profit_min_cents:Math.round(parseFloat(f.pmin.value)*100),referral_bp:Math.round(parseFloat(f.ref.value)*100),deposit_enabled:f.dep.value,withdraw_enabled:f.wd.value,main_withdraw_enabled:f.main_wd.checked?'1':'0'});utils.toast('Saved!','success');}
         catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}
         utils.loading(btn,false);
       },'Save');
@@ -122,7 +123,7 @@ AdminPages.moneySettings=async function(){
 // Auto Payments form (v122): toggles + limits + Pay ID / BSC address.
     // Limits are saved in cents; the Binance API keys are NOT here (env).
     const _sw=(n,id)=>{const el=document.querySelector('input[name="'+n+'"]');const st=document.getElementById(id);if(el&&st)el.addEventListener('change',()=>{st.textContent=el.checked?'ON':'OFF';});};
-    _sw('auto_dep','auto-dep-state');_sw('auto_wd','auto-wd-state');
+    _sw('auto_dep','auto-dep-state');_sw('auto_wd','auto-wd-state');_sw('main_wd','main-wd-state');
     // Auto Deposit section: saves its settings + its own API key pair.
     document.getElementById('auto-dep-form').onsubmit=async(e)=>{
       e.preventDefault();const f=e.target,err=document.getElementById('ape-dep'),btn=document.getElementById('apb-dep');

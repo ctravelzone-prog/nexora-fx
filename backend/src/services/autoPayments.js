@@ -462,6 +462,12 @@ async function tryAutoWithdraw(withdrawalId, db, opts) {
     try { udb.prepare('UPDATE withdrawals SET fail_reason=?, updated_at=unixepoch() WHERE id=?').run(reason, withdrawalId); } catch (_) {}
     return { auto: false, reason };
   };
+  // Main Balance switch (Admin Panel, v128.22): when OFF, a Main
+  // withdrawal is never sent — auto or manual approve. It stays pending
+  // (fail_reason tells the admin why); the admin can still Mark Paid
+  // after sending manually from Binance. Profit withdrawals are not
+  // affected by this switch.
+  if (wd.type === 'main' && H.getSetting('main_withdraw_enabled', '1') === '0') return fail('main-withdraw-disabled');
   // Withdrawal caps (v122, defence in depth): a Main withdrawal can
   // never exceed the user's total deposited (lifetime counter, so it is
   // re-checked here). A Profit withdrawal can never exceed the Profit

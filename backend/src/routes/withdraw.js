@@ -53,6 +53,8 @@ router.post('/main', authImpersonation, async (req,res)=>{
     // Global switch (Money Settings) + per-user block (User Access Controls).
     if(getSetting('withdraw_enabled','1')==='0') return res.status(403).json({error:'Withdrawals are currently disabled'});
     if(getDb().prepare("SELECT id FROM user_blocks WHERE user_id=? AND kind='withdraw'").get(req.userId)) return res.status(403).json({error:'Withdrawals are disabled for your account'});
+    // Main Balance switch (Admin Panel, v128.22): when OFF, no Main withdrawal can be submitted.
+    if(getSetting('main_withdraw_enabled','1')==='0') return res.status(403).json({error:'Main Balance withdrawals are currently disabled'});
     const result=requestMainWithdraw(req.userId,amountCents,wallet_address);
     // Auto withdrawal (v122): send via Binance when the master toggle is
     // ON and every check passes (limits, confirmed address, hot wallet).
