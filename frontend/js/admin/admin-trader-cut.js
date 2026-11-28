@@ -15,13 +15,28 @@ AdminPages.traderCut=async function(){
       :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626;white-space:nowrap">Cut — 100% Loss</button>');
     const shown=(t.copiers||[]).slice(0,3);
     const more=(t.copiers||[]).length-shown.length;
-    const copiers=shown.map(c=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis;min-width:0">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b style="white-space:nowrap">'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
-    return '<tr><td style="vertical-align:top"><div style="display:flex;align-items:center;gap:8px">'+utils.avatar(t.name||'',t.avatar,32)+'<div><b>'+t.name+'</b><div style="font-size:11px;color:var(--muted)">@'+(t.username||'')+'</div></div></div></td>'
-      +'<td style="font-weight:800;vertical-align:top">'+f(t.realTotalCents)+'<div style="font-size:11px;color:var(--muted);font-weight:400">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
-      +'<td style="vertical-align:top">'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
-      +'<td style="font-weight:800;vertical-align:top">'+f(t.totalCents)+'</td>'
-      +'<td class="cut-copiers">'+copiers+'</td>'
-      +'<td style="vertical-align:top">'+action+'</td></tr>';
+    const copiers=shown.map(c=>'<div class="cut-copier-row"><span class="cut-copier-name">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b style="white-space:nowrap">'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
+    return '<tr><td><div style="display:flex;align-items:center;gap:8px">'+utils.avatar(t.name||'',t.avatar,32)+'<div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+t.name+'</b><div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@'+(t.username||'')+'</div></div></div></td>'
+      +'<td><b>'+f(t.realTotalCents)+'</b><div style="font-size:11px;color:var(--muted)">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></td>'
+      +'<td>'+f(t.showcaseTotalCents)+'<div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></td>'
+      +'<td><b>'+f(t.totalCents)+'</b></td>'
+      +'<td>'+copiers+'</td>'
+      +'<td>'+action+'</td></tr>';
+  }).join('');
+  // Phone cards (v128.34): the table becomes one card per trader — no
+  // horizontal scroll, no cut-off columns on phone.
+  const cards=d.traders.map(t=>{
+    const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'
+      :(!t.users?'<span class="badge">No copies</span>'
+      :'<button onclick="AdminPages._cutTrader('+t.id+')" class="cut-card-btn">Cut — 100% Loss</button>');
+    const shown=(t.copiers||[]).slice(0,3);
+    const more=(t.copiers||[]).length-shown.length;
+    const copiers=shown.map(c=>'<div class="cut-copier-row"><span class="cut-copier-name">'+c.username+' '+AdminPages._copierBadge(c.is_showcase)+'</span><b style="white-space:nowrap">'+f(c.amount_cents)+'</b></div>').join('')+(more>0?'<div style="font-size:11px;color:var(--muted)">+'+more+' more</div>':'');
+    return '<div class="cut-card">'
+      +'<div class="cut-card-top"><div style="display:flex;align-items:center;gap:10px;min-width:0">'+utils.avatar(t.name||'',t.avatar,40)+'<div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+t.name+'</b><div style="font-size:12px;color:var(--muted)">@'+(t.username||'')+'</div></div></div><div style="text-align:right;flex-shrink:0"><div class="cut-mini-label">Total</div><div style="font-size:18px;font-weight:800">'+f(t.totalCents)+'</div></div></div>'
+      +'<div class="cut-card-stats"><div><div class="cut-mini-label">Copied (Real)</div><b>'+f(t.realTotalCents)+'</b><div style="font-size:11px;color:var(--muted)">'+t.realUsers+' user'+(t.realUsers===1?'':'s')+'</div></div><div><div class="cut-mini-label">Copied (Showcase)</div><b>'+f(t.showcaseTotalCents)+'</b><div style="font-size:11px;color:var(--muted)">'+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+'</div></div></div>'
+      +'<div class="cut-card-copiers"><div class="cut-mini-label" style="margin-bottom:4px">Copied by</div>'+(copiers||'<div style="font-size:12px;color:var(--muted)">No copies yet</div>')+'</div>'
+      +'<div style="margin-top:12px">'+action+'</div></div>';
   }).join('');
   const hist=d.cuts.map(c=>{
     return '<tr><td style="font-size:12px">'+utils.fmtDate(c.created_at)+'</td><td><b>'+c.trader_name+'</b></td>'
@@ -31,18 +46,28 @@ AdminPages.traderCut=async function(){
       +'<td>'+c.activeNotices+' active</td>'
       +'<td>'+(c.activeNotices?'<button onclick="AdminPages._delCutNotices('+c.id+')" class="btn-secondary text-sm" style="width:auto;padding:6px 12px;white-space:nowrap">Remove Notice</button>':'<span style="font-size:12px;color:var(--muted)">expired</span>')+'</td></tr>';
   }).join('');
+  // Phone cards for Cut History (v128.34).
+  const histCards=d.cuts.map(c=>{
+    return '<div class="cut-card">'
+      +'<div class="cut-card-top"><div style="min-width:0"><b>'+c.trader_name+'</b><div style="font-size:12px;color:var(--muted)">'+utils.fmtDate(c.created_at)+'</div></div><div style="text-align:right;flex-shrink:0"><div class="cut-mini-label">Balance Shown</div><div style="font-size:16px;font-weight:800">'+f(c.custom_balance_cents)+'</div></div></div>'
+      +'<div class="cut-card-stats"><div><div class="cut-mini-label">Real $ Cut</div><b style="color:#16A34A">'+f(c.real_cut_cents)+'</b></div><div><div class="cut-mini-label">Showcase $ Cut</div><b>'+f(c.showcase_cut_cents)+'</b></div><div><div class="cut-mini-label">72h Notice</div><b>'+c.activeNotices+' active</b></div></div>'
+      +(c.activeNotices?'<button onclick="AdminPages._delCutNotices('+c.id+')" class="cut-card-btn-secondary">Remove Notice</button>':'<div style="font-size:12px;color:var(--muted);margin-top:12px">Notice expired</div>')
+      +'</div>';
+  }).join('');
   AdminComponents.layout(
-    '<style>.cut-table{width:100%}.cut-stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;max-width:640px}.cut-copiers{vertical-align:top;min-width:200px;max-width:280px}@media(max-width:768px){.cut-table th,.cut-table td{padding:6px!important}.cut-copiers{min-width:170px;max-width:230px}}@media(max-width:480px){.cut-stats{grid-template-columns:1fr}}</style>'
+    '<style>.cut-table{width:100%;table-layout:fixed;border-collapse:collapse}.cut-table th{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;background:#F8FAFC;text-align:left;padding:10px 8px;border-bottom:1px solid #E2E8F0}.cut-table td{padding:12px 8px;border-bottom:1px solid #F1F5F9;vertical-align:top;font-size:14px}.cut-table tbody tr:last-child td{border-bottom:0}.cut-table tbody tr:hover{background:#F8FAFC}.cut-copier-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;white-space:nowrap;max-width:280px}.cut-copier-name{overflow:hidden;text-overflow:ellipsis;min-width:0}.cut-intro{background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;color:#78350F;margin-bottom:16px;max-width:640px}.cut-stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;max-width:640px}.cut-cards{display:none}.cut-card{background:#fff;border:1px solid #E5E7EB;border-radius:16px;padding:16px;margin-bottom:12px}.cut-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.cut-card-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid #F1F5F9}.cut-card-copiers{margin-top:14px;padding-top:14px;border-top:1px solid #F1F5F9}.cut-mini-label{font-size:10px;font-weight:700;letter-spacing:.06em;color:#94A3B8;text-transform:uppercase}.cut-card-btn{display:block;width:100%;background:#DC2626;color:#fff;font-weight:700;font-size:14px;border:0;border-radius:12px;padding:12px;text-align:center;cursor:pointer}.cut-card-btn-secondary{display:block;width:100%;background:#fff;border:1px solid #E2E8F0;color:#334155;font-weight:600;font-size:14px;border-radius:12px;padding:10px;text-align:center;cursor:pointer;margin-top:12px}@media(max-width:1279px){.cut-table-wrap{display:none!important}.cut-cards{display:block}}@media(max-width:480px){.cut-stats{grid-template-columns:1fr}}</style>'
     +'<div class="flex items-center gap-3 mb-4"><h2 class="font-bold text-lg">Trader Cut</h2><span class="badge badge-red">-100% Loss</span></div>'
-    +'<p class="text-sm text-gray-500 mb-4" style="max-width:640px">Cut a trader and every user copying them loses the FULL copied amount that day — the principal is lost, nothing returns to Main Balance. The trader\'s plan is deleted and the trader is banned from Nexora. Affected users get a notification and a 72-hour dashboard notice.</p>'
+    +'<div class="cut-intro">⚠️ Cut a trader and every user copying them loses the FULL copied amount that day — the principal is lost, nothing returns to Main Balance. The trader\'s plan is deleted and the trader is banned from Nexora. Affected users get a notification and a 72-hour dashboard notice.</div>'
     +'<div class="cut-stats">'
-    +'<div class="card"><div style="font-size:12px;color:var(--muted)">COMPANY PROFIT FROM CUTS</div><div style="font-size:24px;font-weight:800;color:#16A34A">'+f(d.companyProfitCents)+'</div><div style="font-size:12px;color:var(--muted)">Real $ cut from users, all time</div></div>'
-    +'<div class="card"><div style="font-size:12px;color:var(--muted)">TOTAL CUTS</div><div style="font-size:24px;font-weight:800">'+d.cuts.length+'</div><div style="font-size:12px;color:var(--muted)">Traders cut at -100%</div></div>'
+    +'<div class="card" style="border-top:3px solid #16A34A"><div style="font-size:12px;color:var(--muted)">COMPANY PROFIT FROM CUTS</div><div style="font-size:24px;font-weight:800;color:#16A34A">'+f(d.companyProfitCents)+'</div><div style="font-size:12px;color:var(--muted)">Real $ cut from users, all time</div></div>'
+    +'<div class="card" style="border-top:3px solid #F97316"><div style="font-size:12px;color:var(--muted)">TOTAL CUTS</div><div style="font-size:24px;font-weight:800">'+d.cuts.length+'</div><div style="font-size:12px;color:var(--muted)">Traders cut at -100%</div></div>'
     +'</div>'
     +'<div class="card mb-4"><h3 class="font-bold mb-3">Traders — Total Copied</h3>'
-    +'<div style="overflow-x:auto"><table class="cut-table text-sm"><thead><tr><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Copied (Real)</th><th style="text-align:left;padding:8px">Copied (Showcase)</th><th style="text-align:left;padding:8px">Total</th><th style="text-align:left;padding:8px">Copied by</th><th style="text-align:left;padding:8px">Action</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'
+    +'<div class="cut-table-wrap" style="overflow-x:auto"><table class="cut-table"><colgroup><col><col style="width:120px"><col style="width:140px"><col style="width:110px"><col style="width:300px"><col style="width:160px"></colgroup><thead><tr><th>Trader</th><th>Copied (Real)</th><th>Copied (Showcase)</th><th>Total</th><th>Copied by</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +'<div class="cut-cards">'+cards+'</div></div>'
     +(d.cuts.length?'<div class="card"><h3 class="font-bold mb-3">Cut History</h3>'
-    +'<div style="overflow-x:auto"><table class="cut-table text-sm"><thead><tr><th style="text-align:left;padding:8px">Date</th><th style="text-align:left;padding:8px">Trader</th><th style="text-align:left;padding:8px">Real $ Cut</th><th style="text-align:left;padding:8px">Showcase $ Cut</th><th style="text-align:left;padding:8px">Balance Shown</th><th style="text-align:left;padding:8px">72h Notice</th><th style="text-align:left;padding:8px"></th></tr></thead><tbody>'+hist+'</tbody></table></div></div>':'')
+    +'<div class="cut-table-wrap" style="overflow-x:auto"><table class="cut-table"><colgroup><col style="width:110px"><col><col style="width:110px"><col style="width:130px"><col style="width:130px"><col style="width:100px"><col style="width:150px"></colgroup><thead><tr><th>Date</th><th>Trader</th><th>Real $ Cut</th><th>Showcase $ Cut</th><th>Balance Shown</th><th>72h Notice</th><th></th></tr></thead><tbody>'+hist+'</tbody></table></div>'
+    +'<div class="cut-cards">'+histCards+'</div></div>':'')
     ,'Trader Cut');
 };
 
