@@ -77,8 +77,8 @@ Pages._cutNoticeBanner=function(notices){
   return notices.map(function(n){
     var until=n.expires_at?new Date(n.expires_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
     return '<div style="border-radius:16px;background:#FEF2F2;border:1px solid #FECACA;padding:18px 20px;margin-bottom:16px">'
-      +'<div style="display:flex;align-items:center;gap:8px"><span style="font-size:18px">&#9888;&#65039;</span><b style="font-size:15px;color:#991B1B">Trader Banned — 100% Loss</b></div>'
-      +'<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#7F1D1D">'+esc(n.notice_text)+'</p>'
+      +'<div style="display:flex;align-items:center;gap:12px">'+utils.avatar(n.trader_name||'T',n.trader_avatar,44)+'<div><div style="font-weight:800;font-size:15px;color:#991B1B">'+esc(n.trader_name)+'</div><div style="font-size:12px;color:#B91C1C">Trader Banned — 100% Loss</div></div></div>'
+      +'<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:#7F1D1D">'+esc(n.notice_text)+'</p>'
       +(n.custom_balance_cents>0?'<p style="margin:6px 0 0;font-size:13px;color:#7F1D1D">Total balance lost: <b>'+utils.fmtMoney(n.custom_balance_cents)+'</b></p>':'')
       +(until?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays visible for 72 hours (until '+until+').</p>':'')
       +'</div>';

@@ -70,7 +70,7 @@ AdminPages._cutTrader=function(id){
     +(copierRows?'<div class="mt-2"><div style="font-size:11px;font-weight:700;color:#991B1B;letter-spacing:.04em;margin-bottom:2px">COPIED BY</div>'+copierRows+'</div>':'')
     +'</div>'
     +'<label class="input-label">Custom Balance to Show ($) — the total shown in the user notice</label><input id="cut-cb" type="number" min="0" step="0.01" class="input-field mb-3" value="'+totalDollars+'">'
-    +'<label class="input-label">Dashboard Notice (shown to affected users for 72 hours)</label><textarea id="cut-nt" rows="3" class="input-field mb-3">⚠️ '+t.name+' lost 100% of its balance and has been banned from Nexora FX.</textarea>'
+    +'<label class="input-label">Dashboard Notice (shown to affected users for 72 hours)</label><textarea id="cut-nt" rows="3" class="input-field mb-3">⚠️ '+t.name+' lost 100% of its balance and has been banned from Nexora FX. We are working hard to recover your lost balance as quickly as possible, and we will add a new top trader for you very soon.</textarea>'
     +'<div id="cut-e" class="alert-danger hidden mb-2"></div>'
     +'<div class="flex gap-3"><button onclick="utils.closeModal()" class="btn-secondary flex-1">Cancel</button><button onclick="AdminPages._doCutTrader('+t.id+')" class="flex-1 text-white font-semibold rounded-xl px-4 py-2" style="background:#DC2626">Cut Trader — 100% Loss</button></div></div>');
 };

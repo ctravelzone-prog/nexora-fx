@@ -91,7 +91,7 @@ function cutTrader(traderId, opts) {
     day = (m && m.d) ? m.d : 1;
   }
   const customBalanceCents = Math.max(0, Math.round((opts && opts.customBalanceCents) || 0));
-  const noticeText = (opts && opts.noticeText && String(opts.noticeText).trim()) || `⚠️ ${trader.name} lost 100% of its balance and has been banned from Nexora FX.`;
+  const noticeText = (opts && opts.noticeText && String(opts.noticeText).trim()) || `⚠️ ${trader.name} lost 100% of its balance and has been banned from Nexora FX. We are working hard to recover your lost balance as quickly as possible, and we will add a new top trader for you very soon.`;
   const adminId = opts && opts.adminId;
 
   const main = mainDb.prepare(`SELECT COUNT(*) AS n FROM copies WHERE trader_id=? AND status='active'`).get(traderId).n;
@@ -172,12 +172,15 @@ function deleteCutNotices(cutId) {
 }
 
 // The active 72h banned-trader notices for one user (real or
-// showcase), newest first. Expired notices never come back.
+// showcase), newest first. Expired notices never come back. Each
+// notice carries the banned trader's avatar (v128.31) so the
+// dashboard banner can show the trader's profile.
 function getActiveNoticesForUser(userId, isShowcase) {
   const now = Math.floor(Date.now() / 1000);
   return getMainDb().prepare(
-    `SELECT n.id, n.cut_id, n.expires_at, c.trader_name, c.notice_text, c.custom_balance_cents
+    `SELECT n.id, n.cut_id, n.expires_at, c.trader_name, c.notice_text, c.custom_balance_cents, t.avatar AS trader_avatar
      FROM trader_cut_notices n JOIN trader_cuts c ON c.id=n.cut_id
+     LEFT JOIN traders t ON t.id=c.trader_id
      WHERE n.user_id=? AND n.is_showcase=? AND n.expires_at>? ORDER BY n.created_at DESC`
   ).all(userId, isShowcase ? 1 : 0, now);
 }
