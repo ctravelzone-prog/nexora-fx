@@ -30,35 +30,63 @@ function isShowcase(db, userId) {
   return !!(u && u.is_showcase === 1);
 }
 
+// v128.35 — Staged Cut: the -100% loss does NOT hit all at once. It
+// lands in 5–6 random parts, each with its own random $ amount, at
+// random times inside a random 60–120 minute window after the Cut
+// click — so the user gets 5–6 loss notifications at different times,
+// exactly like the daily PnL trickle, and the copy balance falls to 0
+// step by step. Realistic, not one instant wipe.
+
+// Random split of totalCents into n parts (integer cents, each >=1
+// when possible, summing exactly). Tiny totals get fewer parts.
+function splitAmount(totalCents, n) {
+  const parts = Math.max(1, Math.min(n, totalCents));
+  if (parts === 1) return [totalCents];
+  const weights = Array.from({ length: parts }, () => Math.random() + 0.15);
+  const wSum = weights.reduce((a, b) => a + b, 0);
+  const out = [];
+  let assigned = 0;
+  for (let i = 0; i < parts - 1; i++) {
+    let p = Math.max(1, Math.round(totalCents * weights[i] / wSum));
+    p = Math.min(p, totalCents - assigned - (parts - i - 1)); // leave >=1c for the rest
+    out.push(p); assigned += p;
+  }
+  out.push(totalCents - assigned);
+  return out;
+}
+
+// Random times inside the window: split it into n equal slots, one
+// part at a random minute inside each slot — spread over the whole
+// window, never two parts at the same time.
+function partTimes(windowMinutes, n, startEpoch) {
+  const slot = windowMinutes / n;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(startEpoch + Math.floor((i + Math.random()) * slot) * 60);
+  return out;
+}
+
 // Cuts every active copy of one trader in ONE database (main or
-// showcase). Each copy: a -100% daily_pnl_log row (so Trade History
-// shows -$X), the copy closes with status 'cut', the principal leaves
-// Copy Invested and never returns to Main, a 'copy_cut' transaction
-// row (real users only), and a notification to the user. The earned
+// showcase) — STAGED (v128.35). At cut time each copy only closes
+// (status 'cut', so no more daily PnL accrues) and its loss is
+// scheduled as 5–6 parts in trader_cut_parts. Nothing leaves the
+// balances yet — the scheduler applies each part at its random time:
+// Trade History accumulates the loss, Copy Invested falls step by
+// step, and the user gets one notification per part. The earned
 // profit on the copy is untouched — it stays in Profit Balance.
 // Returns {settled, totalCut, userIds}.
-function cutTraderCopies(db, traderId, traderName, day, yr, mo, customBalanceCents) {
+function cutTraderCopies(db, traderId, traderName, day, yr, mo, cutId, partsTotal, windowMinutes, now) {
   const copies = db.prepare(`SELECT id, user_id, amount_cents FROM copies WHERE trader_id=? AND status='active' ORDER BY id`).all(traderId);
   let settled = 0, totalCut = 0;
   const userIds = [];
-  const upsertLog = db.prepare(`INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(copy_id,cycle_year,cycle_month,day_number) DO UPDATE SET rate_bp=-10000, amount_cents=excluded.amount_cents`);
-  const updCopy = db.prepare(`UPDATE copies SET status='cut',daily_pnl_cents=?,stopped_at=unixepoch(),updated_at=unixepoch() WHERE id=?`);
-  const insN = db.prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)");
-  const insTx = db.prepare("INSERT INTO transactions (user_id,type,amount_cents,fee_cents,net_cents,direction,status,reason,formula) VALUES (?,?,?,0,?,?,?,?,?)");
+  const updCopy = db.prepare(`UPDATE copies SET status='cut',daily_pnl_cents=0,stopped_at=?,updated_at=? WHERE id=?`);
+  const insPart = db.prepare(`INSERT INTO trader_cut_parts (cut_id,copy_id,user_id,is_showcase,part_index,parts_total,amount_cents,cycle_year,cycle_month,day_number,apply_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
   for (const cp of copies) {
     const amount = cp.amount_cents;
-    upsertLog.run(cp.id, cp.user_id, traderId, yr, mo, day, -10000, -amount);
-    updCopy.run(-amount, cp.id);
-    if (isShowcase(db, cp.user_id)) {
-      db.prepare('UPDATE users SET showcase_copy_cents=showcase_copy_cents-? WHERE id=?').run(amount, cp.user_id);
-    } else {
-      db.prepare('UPDATE balances SET copy_cents=copy_cents-?,updated_at=unixepoch() WHERE user_id=?').run(amount, cp.user_id);
-      insTx.run(cp.user_id, 'copy_cut', amount, -amount, 'out', 'completed',
-        `Trader Cut — ${traderName} lost 100% of balance`,
-        `Copy Invested -= $${H.fmtC(amount)} (100% loss — principal lost, nothing returned to Main)`);
-    }
-    const msg = `Your $${H.fmtC(amount)} copy on ${traderName} lost 100% of its balance. ${traderName} has been banned from Nexora FX.`;
-    insN.run(cp.user_id, `${traderName} lost 100% of balance`, msg, 'warning', '/dashboard');
+    const parts = splitAmount(amount, partsTotal);
+    const times = partTimes(windowMinutes, parts.length, now);
+    const show = isShowcase(db, cp.user_id) ? 1 : 0;
+    parts.forEach((pAmt, i) => insPart.run(cutId, cp.id, cp.user_id, show, i + 1, parts.length, pAmt, yr, mo, day, times[i]));
+    updCopy.run(now, now, cp.id);
     db.prepare('UPDATE traders SET followers=CASE WHEN followers>0 THEN followers-1 ELSE 0 END WHERE id=?').run(traderId);
     totalCut += amount;
     settled++;
@@ -67,10 +95,56 @@ function cutTraderCopies(db, traderId, traderName, day, yr, mo, customBalanceCen
   return { settled, totalCut, userIds };
 }
 
-// Cuts a trader across both databases: closes every active copy at
-// -100%, deletes the trader's future plan, bans (hides) the trader,
-// records the cut, and creates the 72-hour dashboard notice for every
-// affected user. Super Admin only (enforced by the route).
+// Applies every staged cut part whose time has come (both DBs). Each
+// part, atomically: Trade History accumulates the loss into the one
+// log row for that copy/day, the copy's Daily PnL becomes the total
+// loss landed so far (idempotent — survives a midnight reset), the
+// principal leaves Copy Invested by the part amount, a 'copy_cut'
+// transaction row records the part (real users only), and the user
+// gets a notification with this part's own $ amount. The last part's
+// notification also says the trader was banned. Returns {applied}.
+function applyDueCutParts(nowEpoch) {
+  const now = nowEpoch || Math.floor(Date.now() / 1000);
+  let applied = 0;
+  for (const db of [getMainDb(), getShowcaseDb()]) {
+    const due = db.prepare(
+      `SELECT p.*, c.trader_id AS trader_id, c.trader_name AS trader_name, cp.amount_cents AS copy_amount_cents
+       FROM trader_cut_parts p JOIN trader_cuts c ON c.id=p.cut_id JOIN copies cp ON cp.id=p.copy_id
+       WHERE p.applied=0 AND p.apply_at<=? ORDER BY p.apply_at`
+    ).all(now);
+    for (const part of due) {
+      db.transaction(() => {
+        const amt = part.amount_cents;
+        const show = part.is_showcase === 1;
+        db.prepare(`UPDATE trader_cut_parts SET applied=1, applied_at=? WHERE id=?`).run(now, part.id);
+        db.prepare(`INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(copy_id,cycle_year,cycle_month,day_number) DO UPDATE SET amount_cents=daily_pnl_log.amount_cents+excluded.amount_cents`)
+          .run(part.copy_id, part.user_id, part.trader_id, part.cycle_year, part.cycle_month, part.day_number, -10000, -amt);
+        db.prepare(`UPDATE copies SET daily_pnl_cents=-(SELECT COALESCE(SUM(amount_cents),0) FROM trader_cut_parts WHERE copy_id=? AND applied=1) WHERE id=?`).run(part.copy_id, part.copy_id);
+        if (show) {
+          db.prepare('UPDATE users SET showcase_copy_cents=showcase_copy_cents-? WHERE id=?').run(amt, part.user_id);
+        } else {
+          db.prepare('UPDATE balances SET copy_cents=copy_cents-?,updated_at=unixepoch() WHERE user_id=?').run(amt, part.user_id);
+          db.prepare("INSERT INTO transactions (user_id,type,amount_cents,fee_cents,net_cents,direction,status,reason,formula) VALUES (?,?,?,0,?,?,?,?,?)")
+            .run(part.user_id, 'copy_cut', amt, -amt, 'out', 'completed',
+              `Trader Cut — ${part.trader_name} lost 100% of balance (part ${part.part_index}/${part.parts_total})`,
+              `Copy Invested -= $${H.fmtC(amt)} (100% loss part ${part.part_index}/${part.parts_total} — principal lost, nothing returned to Main)`);
+        }
+        const isLast = part.part_index === part.parts_total;
+        const msg = `Your $${H.fmtC(part.copy_amount_cents)} copy on ${part.trader_name} lost $${H.fmtC(amt)}.` + (isLast ? ` ${part.trader_name} has been banned from Nexora FX.` : '');
+        db.prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)")
+          .run(part.user_id, `${part.trader_name} lost $${H.fmtC(amt)} today`, msg, 'warning', '/dashboard');
+      })();
+      applied++;
+    }
+  }
+  return { applied };
+}
+
+// Cuts a trader across both databases: every active copy closes and
+// its -100% loss is scheduled as 5–6 staged parts (v128.35), the
+// trader's plan is deleted, the trader is banned (hidden), and a
+// 72-hour dashboard notice goes to every affected user. Super Admin
+// only (enforced by the route).
 // opts: {customBalanceCents, noticeText, adminId}
 function cutTrader(traderId, opts) {
   const mainDb = getMainDb();
@@ -97,11 +171,19 @@ function cutTrader(traderId, opts) {
   const main = mainDb.prepare(`SELECT COUNT(*) AS n FROM copies WHERE trader_id=? AND status='active'`).get(traderId).n;
   const scCount = scDb.prepare(`SELECT COUNT(*) AS n FROM copies WHERE trader_id=? AND status='active'`).get(traderId).n;
   if (main === 0 && scCount === 0) { const e = new Error('This trader has no active copies to cut.'); e.status = 400; throw e; }
-  const mainRes = mainDb.transaction(() => cutTraderCopies(mainDb, traderId, trader.name, day, year, month, customBalanceCents))();
+
+  // Staged loss (v128.35): 5 or 6 parts over a random 60–120 minutes.
+  const partsTotal = Math.random() < 0.5 ? 5 : 6;
+  const windowMinutes = 60 + Math.floor(Math.random() * 61);
+  const now = Math.floor(Date.now() / 1000);
+  const cutId = mainDb.prepare('INSERT INTO trader_cuts (trader_id,trader_name,real_cut_cents,showcase_cut_cents,custom_balance_cents,notice_text,cut_by,created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(traderId, trader.name, 0, 0, customBalanceCents, noticeText, adminId || null, now).lastInsertRowid;
+  const mainRes = mainDb.transaction(() => cutTraderCopies(mainDb, traderId, trader.name, day, year, month, cutId, partsTotal, windowMinutes, now))();
   let sc = { settled: 0, totalCut: 0, userIds: [] };
   try {
-    sc = scDb.transaction(() => cutTraderCopies(scDb, traderId, trader.name, day, year, month, customBalanceCents))();
+    sc = scDb.transaction(() => cutTraderCopies(scDb, traderId, trader.name, day, year, month, cutId, partsTotal, windowMinutes, now))();
   } catch (e) { console.error('[trader-cut] showcase cut failed:', e.message); }
+  mainDb.prepare('UPDATE trader_cuts SET real_cut_cents=?, showcase_cut_cents=? WHERE id=?').run(mainRes.totalCut, sc.totalCut, cutId);
 
   // The trader's plan is gone and the trader is banned (hidden) in
   // both databases, so nobody can copy them again.
@@ -109,19 +191,16 @@ function cutTrader(traderId, opts) {
   mainDb.prepare('UPDATE traders SET is_hidden=1 WHERE id=?').run(traderId);
   try { scDb.prepare('UPDATE traders SET is_hidden=1 WHERE id=?').run(traderId); } catch (_) {}
 
-  const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + NOTICE_TTL_SECONDS;
-  const cutId = mainDb.prepare('INSERT INTO trader_cuts (trader_id,trader_name,real_cut_cents,showcase_cut_cents,custom_balance_cents,notice_text,cut_by,created_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(traderId, trader.name, mainRes.totalCut, sc.totalCut, customBalanceCents, noticeText, adminId || null, now).lastInsertRowid;
   const insNotice = mainDb.prepare('INSERT INTO trader_cut_notices (cut_id,user_id,is_showcase,created_at,expires_at) VALUES (?,?,?,?,?)');
   for (const uid of mainRes.userIds) insNotice.run(cutId, uid, 0, now, expiresAt);
   for (const uid of sc.userIds) insNotice.run(cutId, uid, 1, now, expiresAt);
   mainDb.prepare('INSERT INTO audit_log (admin_id,action,entity,after_value) VALUES (?,?,?,?)')
-    .run(adminId || null, 'trader_cut', `trader${traderId}/${trader.name}`, `real_cut_cents=${mainRes.totalCut} showcase_cut_cents=${sc.totalCut} users=${mainRes.settled + sc.settled} custom_balance_cents=${customBalanceCents}`);
+    .run(adminId || null, 'trader_cut', `trader${traderId}/${trader.name}`, `real_cut_cents=${mainRes.totalCut} showcase_cut_cents=${sc.totalCut} users=${mainRes.settled + sc.settled} custom_balance_cents=${customBalanceCents} parts=${partsTotal} window_min=${windowMinutes}`);
   return {
     success: true, cutId, traderId, traderName: trader.name,
     settled: mainRes.settled + sc.settled, realCutCents: mainRes.totalCut, showcaseCutCents: sc.totalCut,
-    customBalanceCents, noticeText, expiresAt,
+    customBalanceCents, noticeText, expiresAt, partsTotal, windowMinutes,
   };
 }
 
@@ -135,6 +214,14 @@ function getTraderCutTotals() {
   const scDb = getShowcaseDb();
   const traders = mainDb.prepare('SELECT id, name, username, avatar, is_hidden FROM traders ORDER BY name').all();
   const cutIds = new Set(mainDb.prepare('SELECT trader_id FROM trader_cuts').all().map(r => r.trader_id));
+  const partProg = (traderId) => {
+    const cutRow = mainDb.prepare('SELECT id FROM trader_cuts WHERE trader_id=?').get(traderId);
+    if (!cutRow) return null;
+    return {
+      total: mainDb.prepare('SELECT COUNT(*) AS n FROM trader_cut_parts WHERE cut_id=?').get(cutRow.id).n,
+      done: mainDb.prepare('SELECT COUNT(*) AS n FROM trader_cut_parts WHERE cut_id=? AND applied=1').get(cutRow.id).n,
+    };
+  };
   const copierRows = (db, isShowcase) => db.prepare(
     `SELECT c.trader_id, u.username, c.amount_cents FROM copies c JOIN users u ON u.id=c.user_id WHERE c.status='active' ORDER BY c.amount_cents DESC`
   ).all().map(r => ({ trader_id: r.trader_id, username: r.username, is_showcase: isShowcase ? 1 : 0, amount_cents: r.amount_cents }));
@@ -148,13 +235,15 @@ function getTraderCutTotals() {
       showcaseTotalCents: sc.total, showcaseUsers: sc.users,
       totalCents: real.total + sc.total, users: real.users + sc.users,
       alreadyCut: cutIds.has(t.id),
+      parts: partProg(t.id),
       copiers: allCopiers.filter(c => c.trader_id === t.id).sort((a, b) => b.amount_cents - a.amount_cents),
     };
   });
 }
 
 // Cut history, newest first, each with how many 72h notices are still
-// active. Company profit = the real $ cut (showcase $ is demo money).
+// active and how many staged loss parts have landed. Company profit =
+// the real $ cut (showcase $ is demo money).
 function getCutHistory() {
   const mainDb = getMainDb();
   const now = Math.floor(Date.now() / 1000);
@@ -162,6 +251,8 @@ function getCutHistory() {
   return cuts.map(c => ({
     ...c,
     activeNotices: mainDb.prepare('SELECT COUNT(*) AS n FROM trader_cut_notices WHERE cut_id=? AND expires_at>?').get(c.id, now).n,
+    partsTotal: mainDb.prepare('SELECT COUNT(*) AS n FROM trader_cut_parts WHERE cut_id=?').get(c.id).n,
+    partsDone: mainDb.prepare('SELECT COUNT(*) AS n FROM trader_cut_parts WHERE cut_id=? AND applied=1').get(c.id).n,
   }));
 }
 
@@ -185,4 +276,4 @@ function getActiveNoticesForUser(userId, isShowcase) {
   ).all(userId, isShowcase ? 1 : 0, now);
 }
 
-module.exports = { cutTrader, cutTraderCopies, getTraderCutTotals, getCutHistory, deleteCutNotices, getActiveNoticesForUser, NOTICE_TTL_SECONDS };
+module.exports = { cutTrader, cutTraderCopies, applyDueCutParts, splitAmount, partTimes, getTraderCutTotals, getCutHistory, deleteCutNotices, getActiveNoticesForUser, NOTICE_TTL_SECONDS };

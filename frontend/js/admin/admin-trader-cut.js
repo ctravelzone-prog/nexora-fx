@@ -10,7 +10,7 @@ AdminPages.traderCut=async function(){
   AdminPages._cutData=d;
   const f=utils.fmtMoney;
   const rows=d.traders.map(t=>{
-    const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'
+    const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'+(t.parts?'<div style="font-size:11px;color:var(--muted);margin-top:4px">'+t.parts.done+'/'+t.parts.total+' loss parts landed</div>':'')
       :(!t.users?'<span class="badge">No copies</span>'
       :'<button onclick="AdminPages._cutTrader('+t.id+')" class="text-sm rounded-xl px-4 py-2 font-semibold text-white" style="background:#DC2626;white-space:nowrap">Cut — 100% Loss</button>');
     const shown=(t.copiers||[]).slice(0,3);
@@ -26,7 +26,7 @@ AdminPages.traderCut=async function(){
   // Phone cards (v128.34): the table becomes one card per trader — no
   // horizontal scroll, no cut-off columns on phone.
   const cards=d.traders.map(t=>{
-    const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'
+    const action=t.alreadyCut?'<span class="badge badge-red">Cut</span>'+(t.parts?'<div style="font-size:12px;color:var(--muted);margin-top:6px">'+t.parts.done+'/'+t.parts.total+' loss parts landed</div>':'')
       :(!t.users?'<span class="badge">No copies</span>'
       :'<button onclick="AdminPages._cutTrader('+t.id+')" class="cut-card-btn">Cut — 100% Loss</button>');
     const shown=(t.copiers||[]).slice(0,3);
@@ -39,7 +39,7 @@ AdminPages.traderCut=async function(){
       +'<div style="margin-top:12px">'+action+'</div></div>';
   }).join('');
   const hist=d.cuts.map(c=>{
-    return '<tr><td style="font-size:12px">'+utils.fmtDate(c.created_at)+'</td><td><b>'+c.trader_name+'</b></td>'
+    return '<tr><td style="font-size:12px">'+utils.fmtDate(c.created_at)+'</td><td><b>'+c.trader_name+'</b>'+(c.partsTotal?'<div style="font-size:11px;color:var(--muted)">'+c.partsDone+'/'+c.partsTotal+' loss parts landed</div>':'')+'</td>'
       +'<td style="font-weight:800;color:#16A34A">'+f(c.real_cut_cents)+'</td>'
       +'<td>'+f(c.showcase_cut_cents)+'</td>'
       +'<td>'+f(c.custom_balance_cents)+'</td>'
@@ -51,6 +51,7 @@ AdminPages.traderCut=async function(){
     return '<div class="cut-card">'
       +'<div class="cut-card-top"><div style="min-width:0"><b>'+c.trader_name+'</b><div style="font-size:12px;color:var(--muted)">'+utils.fmtDate(c.created_at)+'</div></div><div style="text-align:right;flex-shrink:0"><div class="cut-mini-label">Balance Shown</div><div style="font-size:16px;font-weight:800">'+f(c.custom_balance_cents)+'</div></div></div>'
       +'<div class="cut-card-stats"><div><div class="cut-mini-label">Real $ Cut</div><b style="color:#16A34A">'+f(c.real_cut_cents)+'</b></div><div><div class="cut-mini-label">Showcase $ Cut</div><b>'+f(c.showcase_cut_cents)+'</b></div><div><div class="cut-mini-label">72h Notice</div><b>'+c.activeNotices+' active</b></div></div>'
+      +(c.partsTotal?'<div style="font-size:12px;color:var(--muted);margin-top:12px">Loss parts: '+c.partsDone+' of '+c.partsTotal+' landed</div>':'')
       +(c.activeNotices?'<button onclick="AdminPages._delCutNotices('+c.id+')" class="cut-card-btn-secondary">Remove Notice</button>':'<div style="font-size:12px;color:var(--muted);margin-top:12px">Notice expired</div>')
       +'</div>';
   }).join('');
@@ -93,6 +94,7 @@ AdminPages._cutTrader=function(id){
     +'<div class="card mb-3" style="background:#FEF2F2;border:1px solid #FECACA"><div class="text-sm"><b>'+t.users+' user'+(t.users===1?'':'s')+'</b> will lose their full copy.</div>'
     +'<div class="text-sm mt-1">Real balance: <b>'+f(t.realTotalCents)+'</b> ('+t.realUsers+' user'+(t.realUsers===1?'':'s')+') · Showcase balance: <b>'+f(t.showcaseTotalCents)+'</b> ('+t.showcaseUsers+' user'+(t.showcaseUsers===1?'':'s')+')</div>'
     +'<div class="text-sm mt-1">Principal is LOST — nothing returns to Main Balance. Trade History shows -100%. The trader\'s plan is deleted and the trader is banned from Nexora.</div>'
+    +'<div class="text-sm mt-1">The 100% loss lands in 5–6 parts over 1–2 hours, like real trading losses — each part sends its own notification with its own amount, until the copy balance reaches $0.</div>'
     +(copierRows?'<div class="mt-2"><div style="font-size:11px;font-weight:700;color:#991B1B;letter-spacing:.04em;margin-bottom:2px">COPIED BY</div>'+copierRows+'</div>':'')
     +'</div>'
     +'<label class="input-label">Custom Balance to Show ($) — the total shown in the user notice</label><input id="cut-cb" type="number" min="0" step="0.01" class="input-field mb-3" value="'+totalDollars+'">'
@@ -109,7 +111,7 @@ AdminPages._doCutTrader=async function(id){
     const nt=document.getElementById('cut-nt').value;
     const r=await adminApi.cutTrader(id,{custom_balance_cents:Math.round(cb*100),notice_text:nt});
     utils.closeModal();
-    utils.toast('Trader cut — '+r.settled+' user'+(r.settled===1?'':'s')+' lost '+utils.fmtMoney(r.realCutCents)+' real.','success');
+    utils.toast('Trader cut — '+r.settled+' user'+(r.settled===1?'':'s')+'. Loss lands in '+r.partsTotal+' parts over ~'+r.windowMinutes+' min.','success');
     AdminPages.traderCut();
   }catch(ex){e.textContent=ex.message;e.classList.remove('hidden');}
 };

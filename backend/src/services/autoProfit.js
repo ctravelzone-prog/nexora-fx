@@ -236,6 +236,15 @@ function startAutoProfit() {
     } catch (e) {
       console.error('[auto-profit] Error:', e.message);
     }
+    // Staged Trader Cut parts (v128.35): any loss part whose random
+    // time has come lands now — notification + balance step included.
+    try {
+      const { applyDueCutParts } = require('./traderCutService');
+      const cp = applyDueCutParts();
+      if (cp.applied) console.log(`[trader-cut] Applied ${cp.applied} staged loss part(s)`);
+    } catch (e) {
+      console.error('[trader-cut] Error:', e.message);
+    }
   };
   tick(); // check once on startup (gates still apply)
   setInterval(tick, 5 * 60 * 1000); // every 5 minutes
