@@ -52,15 +52,17 @@ Pages.dashboard=async function(){
   }catch(e){document.getElementById('app').innerHTML='<p style="padding:32px;color:var(--red)">'+e.message+'</p>';}
 };
 
-// Campaign banner helpers (v128.26): dismiss is remembered per campaign
-// in localStorage, so a dismissed banner stays hidden for that campaign
-// but a new campaign shows again. The countdown ticks every second and
+// Campaign banner helpers (v128.26, dismiss fixed v128.29): dismiss is
+// remembered per campaign in sessionStorage, so a dismissed banner
+// stays hidden only for THIS visit — it shows again on the next login
+// (a new tab/session). Before v128.29 it used localStorage, so one
+// close hid the offer forever. The countdown ticks every second and
 // stops when the offer ends.
 Pages._campaignDismissed=function(id){
-  try{var list=JSON.parse(localStorage.getItem('nx_dismissed_campaigns')||'[]');return list.indexOf(id)>=0;}catch(e){return false;}
+  try{var list=JSON.parse(sessionStorage.getItem('nx_dismissed_campaigns')||'[]');return list.indexOf(id)>=0;}catch(e){return false;}
 };
 Pages._dismissCampaign=function(id){
-  try{var list=JSON.parse(localStorage.getItem('nx_dismissed_campaigns')||'[]');if(list.indexOf(id)<0)list.push(id);localStorage.setItem('nx_dismissed_campaigns',JSON.stringify(list));}catch(e){}
+  try{var list=JSON.parse(sessionStorage.getItem('nx_dismissed_campaigns')||'[]');if(list.indexOf(id)<0)list.push(id);sessionStorage.setItem('nx_dismissed_campaigns',JSON.stringify(list));}catch(e){}
   var el=document.getElementById('camp-banner');if(el)el.style.display='none';
 };
 Pages._startCampaignCountdown=function(endAt){
