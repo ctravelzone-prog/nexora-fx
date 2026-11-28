@@ -42,6 +42,11 @@ const adminApi = {
   moveKYCField:(id,d)=>api.request('POST',`/api/admin/settings/kyc-control/fields/${id}/move`,d,true),
   getAuditLog:()=>api.request('GET','/api/admin/settings/audit-log',null,true),
   getReports:()=>api.request('GET','/api/admin/settings/reports',null,true),
+  // Campaigns (v128.26): admin-managed dashboard banners.
+  getCampaigns:()=>api.request('GET','/api/admin/campaigns',null,true),
+  createCampaign:(d)=>api.request('POST','/api/admin/campaigns',d,true),
+  updateCampaign:(id,d)=>api.request('PUT',`/api/admin/campaigns/${id}`,d,true),
+  deleteCampaign:(id)=>api.request('DELETE',`/api/admin/campaigns/${id}`,null,true),
   // Finance: deposits, withdrawals, transactions and referrals.
   // Deposits are approved/rejected here; approval credits Main Balance.
   getDeposits:(p)=>api.request('GET',`/api/admin/finance/deposits?${new URLSearchParams(p||{})}`,null,true),

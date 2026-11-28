@@ -20,10 +20,13 @@
  */
 // Dashboard HTML, part 1: KYC banner, welcome row, pending strip,
 // Total Value band and Balance Breakdown. See the header for details.
-Pages._db=function(b,u,dailyPnl,total,mPct,cPct,copies,kycNeeded,pending){
+Pages._db=function(b,u,dailyPnl,total,mPct,cPct,copies,kycNeeded,pending,campaign){
   var f=utils.fmtMoney, html='';
   if(kycNeeded) html+='<div class="kyc-banner"><div class="kb-icon"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/></svg></div><div class="kb-body" style="flex:1"><h4>KYC Not Verified — action needed</h4><p>Complete KYC to unlock withdrawals.</p></div><button class="btn-kyc" onclick="App.navigate(\'/kyc\')">Complete KYC →</button></div>';
   html+='<div class="dash-welcome">'+utils.avatar(u.full_name||'',u.profile_photo,46)+'<div class="wc-text"><b>Welcome, '+u.username+'</b><span style="color:var(--muted);font-size:13px">Here is your account overview for today.</span></div><div class="head-actions"><button class="head-btn" onclick="App.navigate(\'/promotion\')">⭐ Promotion</button><button class="head-btn" onclick="App.navigate(\'/news\')">📰 News</button></div></div>';
+  // Campaign banner (v128.26): the active admin campaign, unless the
+  // user dismissed this one. Sits right under the welcome row.
+  if(campaign&&!Pages._campaignDismissed(campaign.id)) html+=Pages._campaignBanner(campaign);
   if(pending&&pending.length) html+='<div class="card" style="padding:14px 16px;margin-bottom:16px;border:1px solid #FED7AA;background:#FFFBEB"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:16px">\u23f3</span><b style="font-size:14px">Pending Approval</b><span style="font-size:12px;color:var(--muted)">'+pending.length+' request'+(pending.length>1?'s':'')+' awaiting approval</span><button onclick="App.navigate(\'/history\')" style="margin-left:auto;background:none;border:none;color:#EA580C;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">View History \u2192</button></div>'+pending.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding-top:8px"><span>'+(x.type==='deposit'?'\u2193 Deposit':(x.type||'').indexOf('withdraw')===0?'\u2191 Withdraw':(x.type||'').replace(/_/g,' '))+' \u00b7 '+utils.fmtDate(x.created_at)+'</span><span style="font-weight:800;color:'+(x.direction==='in'?'var(--green-d)':'var(--red)')+'">'+(x.direction==='in'?'+':'-')+utils.fmtMoney(x.amount_cents)+'</span></div>';}).join('')+'</div>';
   html+='<div class="value-band"><div class="vb-top"><div class="vb-main"><div class="vb-total"><small>TOTAL VALUE</small><div class="amt">'+f(total)+'<span class="unit"> USD</span></div></div>';
   html+='<div class="daily-pnl'+(dailyPnl<0?' neg':'')+'" style="margin-top:10px"><span>Daily PnL</span> <span>'+(dailyPnl>=0?'+':'')+f(dailyPnl)+'</span><span class="dp-date"> · Today</span></div></div>';
@@ -35,4 +38,27 @@ Pages._db=function(b,u,dailyPnl,total,mPct,cPct,copies,kycNeeded,pending){
   html+='<div class="alloc" style="margin-top:14px"><div class="alloc-bar"><span class="a-main" style="width:'+mPct+'%"></span><span class="a-copy" style="width:'+cPct+'%"></span></div><div class="alloc-legend"><span><b>Main</b> '+f(b.main_cents)+' · '+mPct+'%</span><span><b>Copy</b> '+f(b.copy_cents)+' · '+cPct+'%</span></div></div>';
   html+='</div>';
   return html+Pages._db2(b,u,copies,f);
+};
+
+// Campaign banner (v128.26): dark gradient + gold, badge, headline,
+// description, live countdown to the end date, Deposit button, and a
+// dismiss button. Copy comes from the admin's campaign row.
+Pages._campaignBanner=function(c){
+  var esc=function(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
+  var box='<div style="background:rgba(0,0,0,.35);border:1px solid rgba(251,191,36,.4);border-radius:10px;min-width:52px;padding:7px 4px;text-align:center">';
+  var cell=function(id,label){return box+'<div id="'+id+'" style="font-size:19px;font-weight:800;color:#fbbf24">\u2013</div><div style="font-size:9px;letter-spacing:.08em;color:#fdba74">'+label+'</div></div>';};
+  return '<div id="camp-banner" style="position:relative;border-radius:16px;overflow:hidden;background:linear-gradient(120deg,#0f0a08 0%,#2a130a 45%,#7c2d12 100%);color:#fff;padding:22px 20px;margin-bottom:16px;box-shadow:0 10px 30px rgba(234,88,12,.25)">'
+    +'<button onclick="Pages._dismissCampaign('+c.id+')" style="position:absolute;top:10px;right:12px;background:none;border:none;color:#fcd9b8;font-size:20px;cursor:pointer;line-height:1">\u00d7</button>'
+    +'<div style="display:inline-flex;align-items:center;gap:6px;background:#f97316;color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;padding:5px 10px;border-radius:999px">\uD83D\uDD25 '+esc(c.badge_text)+'</div>'
+    +'<h2 style="margin:12px 0 6px;font-size:22px;line-height:1.25;font-weight:800">'+esc(c.headline)+'</h2>'
+    +'<p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#fed7aa">'+esc(c.description)+'</p>'
+    +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><div>'
+    +'<div style="font-size:10px;letter-spacing:.1em;color:#fdba74;font-weight:700;margin-bottom:5px">OFFER ENDS IN</div>'
+    +'<div style="display:flex;gap:6px">'
+    +cell('camp-cd-d','DAYS')+cell('camp-cd-h','HOURS')+cell('camp-cd-m','MINS')+cell('camp-cd-s','SECS')
+    +'</div></div>'
+    +'<button onclick="App.navigate(\'/deposit\')" style="background:#f97316;color:#fff;border:none;font-weight:800;font-size:14px;padding:12px 22px;border-radius:999px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)">Deposit Now \u2192</button>'
+    +'</div>'
+    +'<p style="margin:12px 0 0;font-size:10px;color:#fdba74;opacity:.85">A growth target, not a guarantee. Trading involves risk.</p>'
+    +'</div>';
 };

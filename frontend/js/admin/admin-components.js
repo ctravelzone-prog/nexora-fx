@@ -133,6 +133,7 @@ const AdminComponents = {
         ${link('/admin/referrals','Referral')}
         ${link('/admin/profit','Profit System')}
         ${link('/admin/money-settings','Money Settings')}
+        ${link('/admin/campaigns','Campaigns')}
         <div class="admin-nav-drop" onmouseenter="AdminComponents.openGroup('general')" onmouseleave="AdminComponents.maybeCloseGroup('general')">
         <div class="admin-nav-group" onclick="AdminComponents.toggleGroup('general')" style="cursor:pointer">GENERAL SETTINGS</div>
         <div class="admin-nav-sub" id="general-group">

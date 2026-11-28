@@ -25,6 +25,9 @@ Pages.dashboard=async function(){
     var copies=await api.getMyCopies().catch(function(){return[];});
     // Pending deposit/withdraw requests, shown in the approval strip.
     var pending=(await api.getTransactions({limit:100}).catch(function(){return[];})).filter(function(x){return x.status==='pending';});
+    // Active campaign banner (v128.26): null when no campaign is live.
+    var campaign=null;
+    try{var campRes=await api.getActiveCampaign();campaign=campRes&&campRes.campaign?campRes.campaign:null;}catch(e){campaign=null;}
     App.state.user=me.user;App.state.balance=me.balance;
     var b=me.balance,u=me.user;
     // Total Value is Main + Copy + Profit (all integer cents).
@@ -35,10 +38,37 @@ Pages.dashboard=async function(){
     var mPct=total>0?Math.round(b.main_cents/total*100):0;
     var cPct=total>0?Math.round(b.copy_cents/total*100):0;
     Components.layout(
-      Pages._db(b,u,dailyPnl,total,mPct,cPct,copies,kycEnabled&&u.kyc_status!=='approved',pending),
+      Pages._db(b,u,dailyPnl,total,mPct,cPct,copies,kycEnabled&&u.kyc_status!=='approved',pending,campaign),
       'Dashboard','Here is your account overview for today.'
     );
     // Load the chart after render, so its container exists first.
     setTimeout(function(){if(Pages._loadTvChart)Pages._loadTvChart();},150);
+    // Start the campaign countdown, so the banner ticks live.
+    if(campaign&&!Pages._campaignDismissed(campaign.id))Pages._startCampaignCountdown(campaign.end_at);
   }catch(e){document.getElementById('app').innerHTML='<p style="padding:32px;color:var(--red)">'+e.message+'</p>';}
+};
+
+// Campaign banner helpers (v128.26): dismiss is remembered per campaign
+// in localStorage, so a dismissed banner stays hidden for that campaign
+// but a new campaign shows again. The countdown ticks every second and
+// stops when the offer ends.
+Pages._campaignDismissed=function(id){
+  try{var list=JSON.parse(localStorage.getItem('nx_dismissed_campaigns')||'[]');return list.indexOf(id)>=0;}catch(e){return false;}
+};
+Pages._dismissCampaign=function(id){
+  try{var list=JSON.parse(localStorage.getItem('nx_dismissed_campaigns')||'[]');if(list.indexOf(id)<0)list.push(id);localStorage.setItem('nx_dismissed_campaigns',JSON.stringify(list));}catch(e){}
+  var el=document.getElementById('camp-banner');if(el)el.style.display='none';
+};
+Pages._startCampaignCountdown=function(endAt){
+  var end=endAt*1000;
+  var pad=function(n){return String(n).padStart(2,'0');};
+  var tick=function(){
+    var diff=Math.max(0,end-Date.now());
+    var d=Math.floor(diff/86400000),h=Math.floor(diff/3600000)%24,m=Math.floor(diff/60000)%60,s=Math.floor(diff/1000)%60;
+    var set=function(id,v){var el=document.getElementById(id);if(el)el.textContent=v;};
+    set('camp-cd-d',d);set('camp-cd-h',pad(h));set('camp-cd-m',pad(m));set('camp-cd-s',pad(s));
+    if(diff<=0&&Pages._campTimer){clearInterval(Pages._campTimer);Pages._campTimer=null;}
+  };
+  if(Pages._campTimer)clearInterval(Pages._campTimer);
+  tick();Pages._campTimer=setInterval(tick,1000);
 };

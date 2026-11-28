@@ -131,6 +131,7 @@ const AdminApp = {
       '/profile': AdminPages.profile,
       '/settings': AdminPages.settings,
       '/money-settings': AdminPages.moneySettings,
+      '/campaigns': AdminPages.campaigns,
       '/deposit-wallet': AdminPages.depositWallet,
       '/2fa-control': AdminPages.twoFAControl,
       '/audit-log': AdminPages.auditLog,

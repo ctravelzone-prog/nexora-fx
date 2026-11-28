@@ -115,6 +115,9 @@ const api = {
   getDepositHistory:()=>api.request('GET','/api/deposit/history'),
   getDepositWallet:()=>api.request('GET','/api/deposit/wallet'),
 
+  // Campaigns (v128.26): the active dashboard banner, if any.
+  getActiveCampaign:()=>api.request('GET','/api/campaigns/active'),
+
   // Withdraw: USDT BEP20 only, from Main Balance. Profit Balance has a
   // $10 minimum; Main Balance withdrawn before 3 months loses 15%.
   getWithdrawInfo:()=>api.request('GET','/api/withdraw/info'),

@@ -36,6 +36,19 @@ module.exports = function(db) {
     CREATE TABLE IF NOT EXISTS currencies (id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT NOT NULL UNIQUE,name TEXT NOT NULL,symbol TEXT NOT NULL,is_active INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS payment_gateways (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,is_active INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT (unixepoch()));
     CREATE TABLE IF NOT EXISTS holidays (id INTEGER PRIMARY KEY AUTOINCREMENT,date TEXT NOT NULL UNIQUE,description TEXT,created_at INTEGER NOT NULL DEFAULT (unixepoch()));
+    CREATE TABLE IF NOT EXISTS campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,badge_text TEXT NOT NULL DEFAULT 'CAMPAIGN',headline TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',min_deposit_cents INTEGER NOT NULL DEFAULT 100000,end_at INTEGER NOT NULL,is_active INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL DEFAULT (unixepoch()),updated_at INTEGER NOT NULL DEFAULT (unixepoch()));
     CREATE TABLE IF NOT EXISTS countries (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT NOT NULL UNIQUE,dial_code TEXT,flag_emoji TEXT,is_active INTEGER NOT NULL DEFAULT 1);
+  `);
+  // Campaigns (v128.26): admin-managed dashboard banners. One row per
+  // campaign; the user dashboard shows the active one ending soonest.
+  // Fields: internal name, badge text, headline, description, minimum
+  // deposit (cents), end time (unixepoch seconds), on/off switch.
+  // First campaign (Siam, 29 Nov 2026): $1,000 deposit, Double Grow Up,
+  // 30 days (29 Nov – 29 Dec 2026). Inserted once — the WHERE NOT EXISTS
+  // guard makes re-running a no-op, so an admin edit is never overwritten.
+  db.exec(`
+    INSERT INTO campaigns (name,badge_text,headline,description,min_deposit_cents,end_at,is_active)
+    SELECT 'Double Grow Up — $1,000','30-DAY CAMPAIGN','Deposit $1,000 — Double Grow Up','Deposit $1,000 or more and Nexora FX will try to double grow up your balance within 30 days.',100000,1798567199,1
+    WHERE NOT EXISTS (SELECT 1 FROM campaigns);
   `);
 };
