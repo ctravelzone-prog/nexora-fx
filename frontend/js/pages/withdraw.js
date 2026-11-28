@@ -11,8 +11,9 @@
  * - Money is integer cents; display with utils.fmtMoney.
  * - Main Balance has a 3-month lock: early withdrawal deducts the
  *   early fee percent; after the lock there is no fee (regular fee 0%).
- * - Profit Balance withdraw needs a $10.00 minimum (1000 cents) and
- *   has no fee; the button stays disabled below the minimum.
+ * - Profit Balance withdraw needs a minimum (Money Settings "Profit
+ *   Min Withdraw ($)", default $10.00) and has no fee; the button
+ *   stays disabled below the minimum. GET /info returns the live value.
  * - BEP20 only: sending to another network may lose funds permanently.
  * - Money is integer cents everywhere; display with utils.fmtMoney.
  * - Balances come from GET /api/user/me; showcase accounts
@@ -44,6 +45,12 @@ Pages.withdraw=async function(){
     // Main section (no card, no message); Profit takes the full width.
     // ON again brings the section back. Profit keeps working either way.
     const mainEnabled=wdEnabled && App.state.settings?.main_withdraw_enabled!=='0';
+    // Profit minimum (Money Settings, v128.24): the admin's Profit Min
+    // Withdraw value. The page used to hardcode $10.00, so changing the
+    // setting never showed to the user even though the server enforced
+    // it. GET /info returns the live value.
+    const profitMinCents=parseInt(info.profit_min_cents||'1000',10);
+    const profitMinUsd=(profitMinCents/100).toFixed(2);
     const mainCardBody=`
           <p class="text-xs text-gray-400 mb-4">From Main Balance only — ${utils.fmtMoney(b.main_cents)} available · Max ${utils.fmtMoney(mainMaxCents)} (your total deposited)</p>
           ${locked?`<div class="alert-warning mb-3 text-sm"><strong>🔒 Locked until ${info.unlock_date||'—'}</strong> · ${info.months_remaining||0} months remaining<div class="mt-2 h-1.5 bg-gray-200 rounded-full"><div class="h-full bg-orange-500 rounded-full" style="width:${Math.max(5,100-((info.months_remaining||0)/3*100))}%"></div></div></div>`:''}
@@ -68,26 +75,26 @@ Pages.withdraw=async function(){
         <div class="card">
           <h2 class="font-bold mb-1">Profit Balance Withdraw</h2>
           <p class="text-xs text-gray-400 mb-3">Your earned profit only — separate from Main</p>
-          <div class="flex justify-end mb-3"><span class="pill pill-gray text-xs">MIN $10.00</span></div>
+          <div class="flex justify-end mb-3"><span class="pill pill-gray text-xs">MIN $${profitMinUsd}</span></div>
           <div class="space-y-2 text-sm mb-4">
             <div class="flex justify-between"><span class="text-gray-400">Total PnL</span><span class="profit">+${utils.fmtMoney(b.profit_cents)}</span></div>
             <div class="flex justify-between border-t pt-2"><span class="font-bold">Profit Balance</span><span class="font-bold text-green-500">${utils.fmtMoney(b.profit_cents)}</span></div>
           </div>
-          ${b.profit_cents<1000?`<p class="text-sm text-orange-500 mb-3">You need ${utils.fmtMoney(1000-b.profit_cents)} more to reach $10.00 minimum.</p>`:''}
+          ${b.profit_cents<profitMinCents?`<p class="text-sm text-orange-500 mb-3">You need ${utils.fmtMoney(profitMinCents-b.profit_cents)} more to reach $${profitMinUsd} minimum.</p>`:''}
           <form id="profit-wd-form" class="space-y-3">
-            <div><label class="input-label">Amount (USD)</label><input name="amount" type="number" step="0.01" min="10" class="input-field" placeholder="Min $10.00"><p class="text-xs text-gray-400 mt-1">Minimum $10.00 · Max = Profit Balance · USDT BEP20 only</p></div>
+            <div><label class="input-label">Amount (USD)</label><input name="amount" type="number" step="0.01" min="${profitMinUsd}" class="input-field" placeholder="Min $${profitMinUsd}"><p class="text-xs text-gray-400 mt-1">Minimum $${profitMinUsd} · Max = Profit Balance · USDT BEP20 only</p></div>
             <div><label class="input-label">USDT BEP20 Wallet Address</label><input name="wallet" type="text" placeholder="Paste your BEP20 address (starts with 0x...)" class="input-field" required></div>
             ${addrChips('profit-wd-form')}
             <div class="alert-warning text-xs">⚠️ BEP20 only — sending to another network may lose funds permanently.</div>
             <div id="profit-err" class="alert-danger hidden"></div>
-            <button type="submit" id="profit-btn" class="btn-primary" ${b.profit_cents<1000?'disabled':''}>Submit Profit Withdraw</button>
+            <button type="submit" id="profit-btn" class="btn-primary" ${b.profit_cents<profitMinCents?'disabled':''}>Submit Profit Withdraw</button>
           </form>
         </div>
       </div>` :''}</div>`,'Withdraw','');
 // Main withdraw submit. API: api.withdrawMain(). Goes to History on success.
     if(mainEnabled){document.getElementById('main-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('main-err'),btn=document.getElementById('main-btn');err.classList.add('hidden');utils.loading(btn,true);try{await api.withdrawMain({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Main withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};
 // Profit withdraw submit. API: api.withdrawProfit(). Goes to History on success.
-    document.getElementById('profit-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('profit-err'),btn=document.getElementById('profit-btn');err.classList.add('hidden');utils.loading(btn,true);try{await api.withdrawProfit({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Profit withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};}
+    document.getElementById('profit-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('profit-err'),btn=document.getElementById('profit-btn');err.classList.add('hidden');utils.loading(btn,true);if(parseFloat(f.amount.value)*100<profitMinCents){err.textContent='Minimum profit withdrawal is $'+profitMinUsd;err.classList.remove('hidden');utils.loading(btn,false);return;}try{await api.withdrawProfit({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Profit withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};}
   }catch(e){document.getElementById('app').innerHTML=`<p class="p-8 text-red-500">${e.message}</p>`;}
 };
 // Live fee preview for the Main withdraw amount field: shows the fee

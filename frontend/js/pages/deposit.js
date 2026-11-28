@@ -26,6 +26,9 @@ Pages.deposit=async function(){
     const blocked=me.user?.blocks?.includes('deposit');
     const enabled=App.state.settings?.deposit_enabled!=='0' && !blocked;
     const bepAddr=wallet.bep20_address||'';
+    // Minimum deposit (Money Settings, v128.24, default $50).
+    const minDepositCents=parseInt(App.state.settings?.min_deposit_cents||'5000',10);
+    const minDepositUsd=(minDepositCents/100).toFixed(2);
     Components.layout(`
       <div class="max-w-3xl">
         <div class="flex items-center gap-3 mb-6"><button onclick="history.back()" class="p-2 rounded-lg hover:bg-gray-100">${svgIcons.arrow_left}</button><div><h1 class="text-xl font-bold">Create Deposit</h1><p class="text-sm text-gray-400">Fund your account with USDT</p></div><button onclick="App.navigate('/history?tab=dep')" class="ml-auto btn-secondary text-sm" style="padding:8px 16px">Deposit History →</button></div>
@@ -59,7 +62,7 @@ Pages.deposit=async function(){
               </div>
               <form id="dep-form" class="space-y-4">
                 <div><label class="input-label" id="dep-txid-label">Order ID</label><input name="txid" type="text" placeholder="Paste your Binance Pay Order ID" class="input-field" required><p class="text-xs text-gray-400 mt-1" id="dep-txid-help">Find it in Binance: Pay history, then open the payment you just sent.</p></div>
-                <div><label class="input-label">Amount (USDT)</label><input name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" class="input-field" required></div>
+                <div><label class="input-label">Amount (USDT)</label><input name="amount" type="number" step="0.01" min="${minDepositUsd}" placeholder="0.00" class="input-field" required><p class="text-xs text-gray-400 mt-1">Minimum deposit $${minDepositUsd}.</p></div>
                 <div id="dep-err" class="alert-danger hidden"></div>
                 <button type="submit" id="dep-btn" class="btn-primary">Submit Deposit</button>
               </form>
@@ -72,6 +75,7 @@ Pages.deposit=async function(){
     if(enabled) document.getElementById('dep-form').onsubmit=async(e)=>{
       e.preventDefault();const f=e.target,err=document.getElementById('dep-err'),btn=document.getElementById('dep-btn');
       err.classList.add('hidden');utils.loading(btn,true);
+      if(parseFloat(f.amount.value)*100<minDepositCents){err.textContent='Minimum deposit is $'+minDepositUsd;err.classList.remove('hidden');utils.loading(btn,false);return;}
       try{await api.submitDeposit({txid:f.txid.value,amount:parseFloat(f.amount.value),method:Pages._depMethod});utils.toast('Deposit submitted successfully','success');App.navigate('/history?tab=dep');}
       catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}
       utils.loading(btn,false);

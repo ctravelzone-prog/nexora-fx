@@ -28,6 +28,10 @@ router.post('/', authImpersonation, async (req,res)=>{
     if (apiMethod === 'bep20' && !/^0x[0-9a-fA-F]{64}$/.test(ref)) return res.status(400).json({error:'Invalid transaction hash'});
     const amountCents=Math.round(parseFloat(amount)*100);
     if(isNaN(amountCents)||amountCents<=0) return res.status(400).json({error:'Invalid amount'});
+    // Minimum deposit (Money Settings, v128.24, default $50): below the
+    // minimum the deposit is rejected before any row is created.
+    const minDepositCents=parseInt(getSetting('min_deposit_cents','5000')||'5000',10);
+    if(amountCents<minDepositCents) return res.status(400).json({error:`Minimum deposit is $${(minDepositCents/100).toFixed(2)}`});
     const db=getDb();
     // Global switch (Money Settings) + per-user block (User Access Controls).
     if(getSetting('deposit_enabled','1')==='0') return res.status(403).json({error:'Deposits are currently disabled'});

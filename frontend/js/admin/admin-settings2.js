@@ -37,6 +37,7 @@ AdminPages.moneySettings=async function(){
         <div><label class="input-label">Profit Target (%)</label><input name="ptarget" type="number" step="0.1" min="0" max="100" value="${parseInt(s.profit_target_bp||'1000')/100}" class="input-field"></div>
         <div><label class="input-label">Lock Period (months)</label><input name="lock" type="number" min="1" value="${s.withdraw_lock_months}" class="input-field"></div>
         <div><label class="input-label">Profit Min Withdraw ($)</label><input name="pmin" type="number" step="0.01" value="${parseInt(s.profit_min_cents)/100}" class="input-field"></div>
+        <div><label class="input-label">Minimum Deposit ($)</label><input name="mindep" type="number" step="0.01" min="0" value="${parseInt(s.min_deposit_cents||'5000')/100}" class="input-field"></div>
         <div><label class="input-label">Referral Rate (%)</label><input name="ref" type="number" step="0.1" value="${parseInt(s.referral_bp)/100}" class="input-field"></div>
         <div><label class="input-label">Deposits</label><select name="dep" class="input-field"><option value="1" ${s.deposit_enabled==='1'?'selected':''}>Enabled</option><option value="0" ${s.deposit_enabled==='0'?'selected':''}>Disabled</option></select></div>
         <div><label class="input-label">Withdrawals</label><select name="wd" class="input-field"><option value="1" ${s.withdraw_enabled==='1'?'selected':''}>Enabled</option><option value="0" ${s.withdraw_enabled==='0'?'selected':''}>Disabled</option></select></div>
@@ -115,7 +116,7 @@ AdminPages.moneySettings=async function(){
       utils.confirm('Save money settings? Audit-logged.',async()=>{
         utils.loading(btn,true);
         // Convert percent inputs to basis points and dollar inputs to cents.
-        try{await adminApi.saveMoney({withdraw_early_fee_bp:Math.round(parseFloat(f.fee.value)*100),withdraw_regular_fee_bp:Math.round(parseFloat(f.rfee.value)*100),profit_target_bp:Math.round(parseFloat(f.ptarget.value)*100),withdraw_lock_months:parseInt(f.lock.value),profit_min_cents:Math.round(parseFloat(f.pmin.value)*100),referral_bp:Math.round(parseFloat(f.ref.value)*100),deposit_enabled:f.dep.value,withdraw_enabled:f.wd.value,main_withdraw_enabled:f.main_wd.checked?'1':'0'});utils.toast('Saved!','success');}
+        try{await adminApi.saveMoney({withdraw_early_fee_bp:Math.round(parseFloat(f.fee.value)*100),withdraw_regular_fee_bp:Math.round(parseFloat(f.rfee.value)*100),profit_target_bp:Math.round(parseFloat(f.ptarget.value)*100),withdraw_lock_months:parseInt(f.lock.value),profit_min_cents:Math.round(parseFloat(f.pmin.value)*100),min_deposit_cents:Math.round(parseFloat(f.mindep.value)*100),referral_bp:Math.round(parseFloat(f.ref.value)*100),deposit_enabled:f.dep.value,withdraw_enabled:f.wd.value,main_withdraw_enabled:f.main_wd.checked?'1':'0'});utils.toast('Saved!','success');}
         catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}
         utils.loading(btn,false);
       },'Save');
