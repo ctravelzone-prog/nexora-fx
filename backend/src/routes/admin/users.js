@@ -171,7 +171,10 @@ router.post('/:id/login-as', authAdmin, superAdminOnly, (req,res)=>{
   const db=getDb(); const user=db.prepare('SELECT * FROM users WHERE id=? AND is_active=1 AND is_showcase=0').get(req.params.id);
   if(!user) return res.status(404).json({error:'User not found'});
   const exp=Math.floor(Date.now()/1000)+1800;
-  const jwtToken=jwt.sign({type:'impersonation',userId:user.id,adminId:req.adminId},process.env.JWT_SECRET,{expiresIn:'30m'});
+  // jti (v128.36): two "Login as User" clicks in the same second sign
+  // an identical JWT (same payload + same iat) — without a unique id
+  // the second insert dies on the token UNIQUE constraint (500).
+  const jwtToken=jwt.sign({type:'impersonation',userId:user.id,adminId:req.adminId,jti:uuidv4()},process.env.JWT_SECRET,{expiresIn:'30m'});
   db.prepare('INSERT INTO impersonation_sessions (admin_id,user_id,token,expires_at) VALUES (?,?,?,?)').run(req.adminId,user.id,jwtToken,exp);
   db.prepare('INSERT INTO audit_log (admin_id,user_id,action) VALUES (?,?,?)').run(req.adminId,user.id,'login_as_user');
   res.json({token:jwtToken,user:{id:user.id,full_name:user.full_name,username:user.username}});

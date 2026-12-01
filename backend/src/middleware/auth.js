@@ -103,6 +103,13 @@ function authImpersonation(req, res, next) {
       if (!sess) return res.status(401).json({ error: 'Session expired' });
       const user = db.prepare('SELECT * FROM users WHERE id=? AND is_active=1').get(sess.user_id);
       if (!user) return res.status(401).json({ error: 'User not found' });
+      // Banned accounts (v128.36): NO exemption for impersonation — a
+      // banned user sees the Account Banned screen no matter how they
+      // log in, including admin "Login as User". (v128.27 exempted
+      // impersonation so the admin could inspect the account; the
+      // owner corrected that on 1 Dec — that was never the agreement.)
+      const ban = getActiveBan(db, user.id);
+      if (ban) return res.status(403).json({ error: 'Account Banned', ...banPayload(ban) });
       req.user = user;
       req.userId = user.id;
       req.isImpersonation = true;
@@ -119,8 +126,8 @@ function authImpersonation(req, res, next) {
     if (!user) return res.status(401).json({ error: 'User not found' });
     // Banned accounts (v128.27): a normal user token is blocked here
     // too — every user route (dashboard, deposit, withdraw, copy) goes
-    // through this guard. Only an admin impersonation token (above)
-    // is exempt, so the admin can still inspect a banned account.
+    // through this guard. v128.36: the impersonation branch above
+    // checks the ban as well — there is no exemption anymore.
     const ban = getActiveBan(db, user.id);
     if (ban) return res.status(403).json({ error: 'Account Banned', ...banPayload(ban) });
     req.user = user;
