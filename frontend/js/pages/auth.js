@@ -75,7 +75,13 @@ Pages._useUsername=function(u){const el=document.querySelector('#reg-form [name=
 Pages.login=function(){
   // Session invalidated by a ban while logged in (api.request saved
   // the ban info and redirected here): show the banned screen at once.
-  try{const saved=JSON.parse(sessionStorage.getItem('nx_banned')||'null');if(saved&&saved.banned){sessionStorage.removeItem('nx_banned');Pages._showBanned(saved);return;}}catch(e){}
+  // v128.37: do NOT consume the flag here. api.request ALSO hard-
+  // navigates to /login, so Pages.login() renders once in-page and
+  // once more after the reload — the old removeItem() ate the flag on
+  // the first render and the reload showed the plain login form
+  // instead of the banner (reported 1 Dec: "banner dekhachhe na").
+  // The flag is cleared by the banner's Back to Login button instead.
+  try{const saved=JSON.parse(sessionStorage.getItem('nx_banned')||'null');if(saved&&saved.banned){Pages._showBanned(saved);return;}}catch(e){}
   document.getElementById('app').innerHTML=Templates.login();
   document.getElementById('login-form').onsubmit=async(e)=>{
     e.preventDefault();
@@ -142,7 +148,7 @@ Pages._showBanned=function(ban){
     +(when?'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span style="color:#6B7280">Banned On</span><b>'+when+'</b></div>':'')
     +'</div>'
     +(ban.appeal_text?'<p style="font-size:13px;color:#6B7280;line-height:1.5;margin:16px 0 0">'+esc(ban.appeal_text)+'</p>':'')
-    +'<button onclick="Pages.login()" style="margin-top:20px;background:#DC2626;color:#fff;border:none;font-weight:700;font-size:14px;padding:11px 24px;border-radius:999px;cursor:pointer">Back to Login</button>'
+    +'<button onclick="try{sessionStorage.removeItem(\'nx_banned\')}catch(e){};Pages.login()" style="margin-top:20px;background:#DC2626;color:#fff;border:none;font-weight:700;font-size:14px;padding:11px 24px;border-radius:999px;cursor:pointer">Back to Login</button>'
     +'</div></div>';
 };
 
