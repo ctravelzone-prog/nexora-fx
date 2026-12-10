@@ -81,6 +81,11 @@ router.delete('/:id', authAdmin, superAdminOnly, (req,res)=>{
     db.prepare('DELETE FROM money_requests WHERE user_id=?').run(id);
     db.prepare('DELETE FROM profile_change_requests WHERE user_id=?').run(id);
     db.prepare('DELETE FROM user_blocks WHERE user_id=?').run(id);
+    // v128.39: user_bans (v128.27) also references users(id) with no
+    // cascade — deleting a user who was ever banned (even unbanned, the
+    // row stays) failed with "FOREIGN KEY constraint failed" (Noble
+    // Howard, live admin panel, 11 Dec 2026).
+    db.prepare('DELETE FROM user_bans WHERE user_id=?').run(id);
     db.prepare('DELETE FROM user_addresses WHERE user_id=?').run(id);
     db.prepare('DELETE FROM payment_attempts WHERE user_id=?').run(id);
     db.prepare('DELETE FROM showcase_profit_log WHERE user_id=?').run(id);
@@ -306,6 +311,9 @@ router.delete('/showcase/:id', authAdmin, superAdminOnly, (req,res)=>{
     db.prepare('DELETE FROM forget_requests WHERE user_id=?').run(u.id);
     db.prepare('DELETE FROM referrals WHERE referrer_user_id=? OR referred_user_id=?').run(u.id,u.id);
     db.prepare('DELETE FROM user_blocks WHERE user_id=?').run(u.id);
+    // v128.39: user_bans also references users(id) — showcase users cannot
+    // be banned, but delete the rows anyway so the route never FK-fails.
+    db.prepare('DELETE FROM user_bans WHERE user_id=?').run(u.id);
     db.prepare('DELETE FROM showcase_profit_log WHERE user_id=?').run(u.id);
     // v128.17: these also reference users(id) with no cascade — a showcase
     // user who had withdrawn (user_addresses) or a failed deposit verify
