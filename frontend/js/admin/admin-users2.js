@@ -2,9 +2,11 @@
  * admin-users2.js — User detail page and user actions.
  *
  * Renders /admin/users/:id: Main / Copy / Profit cards, account facts, and
- * the action buttons Add Balance, Set Temp Password, Disable / Enable,
+ * the action buttons Add Balance, Decrease Balance, Set Temp Password,
+ * Disable / Enable,
  * Login As User, Set Profit Target and Delete User.
- * Key functions: AdminPages.viewUser, AdminPages._addBal, AdminPages._setTmp,
+ * Key functions: AdminPages.viewUser, AdminPages._addBal,
+ * AdminPages._decBal, AdminPages._setTmp,
  * AdminPages._doTmp, AdminPages._loginAs, AdminPages._setProfitTarget,
  * AdminPages._doProfitTarget, AdminPages._delUser, AdminPages._doDelUser.
  *
@@ -42,6 +44,7 @@ AdminPages.viewUser=async function(id){
     <div class="card mb-4 text-sm grid grid-cols-2 gap-3"><div><span class="text-gray-400">Email:</span> ${u.email}</div><div><span class="text-gray-400">KYC:</span> ${utils.statusBadge(u.kyc_status)}</div><div><span class="text-gray-400">Joined:</span> ${utils.fmtDate(u.created_at)}</div><div><span class="text-gray-400">Deposited:</span> ${utils.fmtMoney(u.total_deposited_cents||0)}</div><div><span class="text-gray-400">Profit Target:</span> ${u.profit_target_bp!=null?'<b>'+(u.profit_target_bp/100)+'%</b>':'Global default'}</div></div>
     <div class="flex flex-wrap gap-3">
       <button onclick="AdminPages._addBal(${u.id})" class="btn-primary text-sm" style="width:auto;padding:10px 16px">Add Balance</button>
+      <button onclick="AdminPages._decBal(${u.id},${u.main_cents||0},${u.copy_cents||0},${u.profit_cents||0})" class="text-sm border border-red-400 text-red-500 rounded-xl px-4 py-2 font-semibold" style="padding:10px 16px">Decrease Balance</button>
       <button onclick="AdminPages._setTmp(${u.id})" class="btn-secondary text-sm" style="padding:10px 16px">Set Temp Password</button>
       <button onclick="adminApi.toggleUser(${u.id}).then(()=>{utils.toast('Done','success');AdminPages.viewUser(${u.id});}).catch(e=>utils.toast(e.message,'error'))" class="btn-secondary text-sm" style="padding:10px 16px">${u.is_active?'Disable':'Enable'}</button>
       <button onclick="AdminPages._loginAs(${u.id})" class="text-sm border border-orange-400 text-orange-500 rounded-xl px-4 py-2 font-semibold">Login As User</button>
@@ -64,7 +67,35 @@ AdminPages._doProfitTarget=async function(id){const v=document.getElementById('p
 AdminPages._addBal=function(id){utils.showModal(`<div class="modal"><h2 class="font-bold mb-3">Add Balance #${id}</h2><label class="input-label">Amount</label><input id="ba-a" type="number" step="0.01" class="input-field mb-2"><label class="input-label">Type</label><select id="ba-t" class="input-field mb-2" onchange="AdminPages._addBalHint()"><option value="main">Main</option><option value="profit">Profit</option></select><label class="input-label">Notification</label><select id="ba-n" class="input-field mb-3" onchange="AdminPages._addBalHint()"><option value="none">No notification</option><option value="bonus">Welcome Bonus</option><option value="deposit">Deposit</option><option value="refund">Refund</option><option value="correction">Transaction Correction</option></select><div id="ba-hint" class="hidden text-sm mb-3" style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;line-height:1.6;color:#78350F">🎁 <b>Welcome Bonus:</b> this amount stays for <b>1.5 months from the KYC approval day</b>, then it is removed automatically (Main or Copy — wherever it is). The profit earned with it stays in Profit Balance. It does not count as a deposit.</div><div class="flex gap-3"><button onclick="utils.closeModal()" class="btn-secondary flex-1">Cancel</button><button onclick="adminApi.addBalance(${id},{amount:parseFloat(document.getElementById('ba-a').value),type:document.getElementById('ba-t').value,notify:document.getElementById('ba-n').value,reason:document.getElementById('ba-n').value==='none'?'':document.getElementById('ba-n').selectedOptions[0].text}).then(()=>{utils.closeModal();utils.toast('Added!','success');AdminPages.viewUser(${id});}).catch(e=>utils.toast(e.message,'error'))" class="btn-primary flex-1">Add</button></div></div>`);};
 // Shows the Welcome Bonus hint only for Main + Welcome Bonus.
 AdminPages._addBalHint=function(){const h=document.getElementById('ba-hint');if(!h)return;const show=document.getElementById('ba-n').value==='bonus'&&document.getElementById('ba-t').value==='main';h.classList.toggle('hidden',!show);};
-// Opens the Set Temp Password modal (minimum 8 characters).
+
+// Opens the Decrease Balance modal (v128.44): amount, Main / Copy
+// Invested / Profit, notification, optional reason. Shows the
+// current balance of the chosen type and asks to confirm, since a
+// decrease cannot be undone from here (Add Balance can re-credit).
+AdminPages._decBal=function(id,mainC,copyC,profitC){
+  AdminPages._decBalData={id:id,main:mainC,copy:copyC,profit:profitC};
+  utils.showModal(`<div class="modal"><h2 class="font-bold mb-3">Decrease Balance #${id}</h2><label class="input-label">Amount</label><input id="bd-a" type="number" step="0.01" min="0" class="input-field mb-2"><label class="input-label">Type</label><select id="bd-t" class="input-field mb-2" onchange="AdminPages._decBalHint()"><option value="main">Main</option><option value="copy">Copy Invested</option><option value="profit">Profit</option></select><div id="bd-hint" class="text-sm mb-2" style="color:#6B7280"></div><label class="input-label">Notification</label><select id="bd-n" class="input-field mb-2"><option value="none">No notification</option><option value="correction">Transaction Correction</option><option value="adjustment">Balance Adjustment (states deduction)</option></select><label class="input-label">Reason (optional, shown in History)</label><input id="bd-r" type="text" class="input-field mb-3" placeholder="e.g. Correction of mistaken credit"><div class="flex gap-3"><button onclick="utils.closeModal()" class="btn-secondary flex-1">Cancel</button><button onclick="AdminPages._doDecBal()" class="flex-1 font-semibold text-white" style="background:#DC2626;border-radius:12px;padding:10px 16px">Decrease</button></div></div>`);
+  AdminPages._decBalHint();
+};
+// Shows the current balance for the type chosen in the Decrease modal.
+AdminPages._decBalHint=function(){
+  const d=AdminPages._decBalData;if(!d)return;
+  const t=document.getElementById('bd-t').value;
+  const label={main:'Main',copy:'Copy Invested',profit:'Profit'}[t];
+  document.getElementById('bd-hint').textContent='Current '+label+' balance: '+utils.fmtMoney(d[t]||0)+(t==='copy'?' — taken from active copies, oldest first. A copy reaching $0 stops.':'');
+};
+// Confirms and submits the Decrease Balance modal.
+AdminPages._doDecBal=function(){
+  const d=AdminPages._decBalData;
+  const amount=parseFloat(document.getElementById('bd-a').value);
+  const type=document.getElementById('bd-t').value;
+  const label={main:'Main',copy:'Copy Invested',profit:'Profit'}[type];
+  if(!amount||amount<=0){utils.toast('Enter an amount','error');return;}
+  if(!confirm('Decrease $'+amount.toFixed(2)+' from '+label+' Balance of user #'+d.id+'?'))return;
+  adminApi.decreaseBalance(d.id,{amount:amount,type:type,notify:document.getElementById('bd-n').value,reason:document.getElementById('bd-r').value.trim()})
+    .then(()=>{utils.closeModal();utils.toast('Decreased!','success');AdminPages.viewUser(d.id);})
+    .catch(e=>utils.toast(e.message,'error'));
+};// Opens the Set Temp Password modal (minimum 8 characters).
 AdminPages._setTmp=function(id){utils.showModal(`<div class="modal"><h2 class="font-bold mb-3">Set Temp Password</h2><input id="tp" type="password" class="input-field mb-3" minlength="8" placeholder="Min 8 chars"><div id="tp-e" class="alert-danger hidden mb-2"></div><div class="flex gap-3"><button onclick="utils.closeModal()" class="btn-secondary flex-1">Cancel</button><button onclick="AdminPages._doTmp(${id})" class="btn-primary flex-1">Set</button></div></div>`);};
 // Validates the temporary password (min 8 chars), then saves it via
   // adminApi.setTempPassword.

@@ -1,6 +1,7 @@
 // routes/admin/users.js — admin user management, including showcase accounts.
 // Users: GET / (list), GET /:id (detail), DELETE /:id (Super Admin only,
 // full cascade), PUT /:id/toggle-active, POST /:id/add-balance,
+// POST /:id/decrease-balance (v128.44),
 // POST /:id/set-temp-password and /revoke-temp-password, POST /:id/login-as
 // (impersonation), POST /:id/profit-target (per-user profit target).
 // Showcase accounts (demo accounts): GET /showcase/list, POST
@@ -19,7 +20,7 @@ const { v4: uuidv4 } = require('uuid');
 const { getDb, getShowcaseDb } = require('../../models/database');
 const { USERNAME_RE } = require('../../services/usernameService');
 const { authAdmin, superAdminOnly } = require('../../middleware/auth');
-const { adminAddBalance } = require('../../services/withdrawService');
+const { adminAddBalance, adminDecreaseBalance } = require('../../services/withdrawService');
 const { recordWelcomeBonus } = require('../../services/welcomeBonus');
 
 // GET / — all real users (showcase accounts excluded), newest first.
@@ -148,6 +149,36 @@ router.post('/:id/add-balance', authAdmin, (req,res)=>{
       const u=db.prepare('SELECT username FROM users WHERE id=?').get(parseInt(req.params.id));
       db.prepare('INSERT INTO notifications (user_id,title,message,type) VALUES (?,?,?,?)')
         .run(parseInt(req.params.id),tpl.title,tpl.body(amt,u?u.username:''),'success');
+    }
+    res.json({success:true});
+  }catch(e){res.status(500).json({error:e.message});}
+});
+
+// POST /:id/decrease-balance — Decrease Balance (v128.44, Siam's
+// request): the mirror of Add Balance. Deducts from Main, Copy
+// Invested or Profit (via withdrawService.adminDecreaseBalance,
+// audit-logged, never below $0). Notification is selectable like
+// Add Balance: 'none' (default, silent), 'correction' (same neutral
+// correction text as Add Balance) or 'adjustment' (states the
+// deduction clearly). Optional free-text reason goes to History.
+const DECREASE_BALANCE_NOTIFS={
+  correction:ADD_BALANCE_NOTIFS.correction,
+  adjustment:{title:'\u{1F4DD} Balance Adjustment \u2013 NEXORA!',body:(amt,username,typeLabel)=>`Dear ${username},\n\n$${amt} has been deducted from your ${typeLabel} Balance as a correction. Your updated balance is reflected in your account.\n\nThank you for your patience and for choosing NEXORA.\n\nHappy Copy Trading! \u{1F680}\n\n\u2014 Team NEXORA`},
+};
+router.post('/:id/decrease-balance', authAdmin, (req,res)=>{
+  try{
+    const {amount,type,reason,notify}=req.body;
+    if(!amount) return res.status(400).json({error:'Amount required'});
+    const balanceType=['main','copy','profit'].includes(type)?type:'main';
+    const amt=parseFloat(amount).toFixed(2);
+    adminDecreaseBalance(parseInt(req.params.id),Math.round(parseFloat(amount)*100),balanceType,req.adminId,reason);
+    const tpl=DECREASE_BALANCE_NOTIFS[notify];
+    if(tpl){
+      const db=getDb();
+      const u=db.prepare('SELECT username FROM users WHERE id=?').get(parseInt(req.params.id));
+      const typeLabel={main:'Main',copy:'Copy Invested',profit:'Profit'}[balanceType];
+      db.prepare('INSERT INTO notifications (user_id,title,message,type) VALUES (?,?,?,?)')
+        .run(parseInt(req.params.id),tpl.title,tpl.body(amt,u?u.username:'',typeLabel),'warning');
     }
     res.json({success:true});
   }catch(e){res.status(500).json({error:e.message});}

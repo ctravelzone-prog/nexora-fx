@@ -4,6 +4,8 @@
 // write the History row and notify the admin. processWithdrawal: the admin
 // approves or rejects a pending withdrawal. adminAddBalance: the admin
 // credits a user's Main or Profit Balance (with an audit log entry).
+// adminDecreaseBalance (v128.44): the mirror — the admin deducts from a
+// user's Main, Copy Invested or Profit Balance for corrections.
 // Rules: withdraw from Main only; profit withdrawals need a $10 minimum
 // and carry no fee. The wallet address must start with 0x.
 const { getDb, getMainDb } = require('../models/database');
@@ -200,4 +202,59 @@ function adminAddBalance(userId, amountCents, balanceType, adminId, reason, opts
   })();
 }
 
-module.exports = { requestMainWithdraw, requestProfitWithdraw, processWithdrawal, adminAddBalance };
+// Admin Decrease Balance (v128.44, Siam's request): the mirror of
+// adminAddBalance — deduct from Main, Copy Invested or Profit for
+// corrections. Refuses when the chosen balance cannot cover the
+// amount (never goes negative). Copy Invested is taken from the
+// active copies oldest-first; a copy that reaches $0 is stopped
+// (same pattern as welcome-bonus expiry). A Main decrease also
+// lowers total_deposited_cents (floor $0), mirroring how a Main
+// credit raises it — so reversing a mistaken credit restores the
+// withdraw cap too. Writes an 'admin_debit' History row + audit log.
+// The notification (if any) is the route's job, like Add Balance.
+function adminDecreaseBalance(userId, amountCents, balanceType, adminId, reason) {
+  const db = getDb();
+  if (!['main', 'copy', 'profit'].includes(balanceType)) throw new Error('Invalid balance type');
+  if (!amountCents || amountCents <= 0) throw new Error('Amount must be positive');
+  return db.transaction(() => {
+    const bal = H.getOrCreateBalance(userId);
+    const col = { main: 'main_cents', copy: 'copy_cents', profit: 'profit_cents' }[balanceType];
+    const label = { main: 'Main', copy: 'Copy Invested', profit: 'Profit' }[balanceType];
+    if (bal[col] < amountCents) {
+      throw new Error(`${label} balance is $${H.fmtC(bal[col])} — cannot decrease $${H.fmtC(amountCents)}`);
+    }
+    if (balanceType === 'main') {
+      db.prepare('UPDATE balances SET main_cents=main_cents-?,total_deposited_cents=MAX(0,total_deposited_cents-?),updated_at=unixepoch() WHERE user_id=?')
+        .run(amountCents, amountCents, userId);
+    } else if (balanceType === 'profit') {
+      db.prepare('UPDATE balances SET profit_cents=profit_cents-?,updated_at=unixepoch() WHERE user_id=?')
+        .run(amountCents, userId);
+    } else {
+      // Copy Invested: take from active copies oldest-first.
+      let remaining = amountCents;
+      const copies = db.prepare("SELECT id, trader_id, amount_cents FROM copies WHERE user_id=? AND status='active' ORDER BY created_at, id").all(userId);
+      for (const cp of copies) {
+        if (remaining <= 0) break;
+        const take = Math.min(cp.amount_cents, remaining);
+        const left = cp.amount_cents - take;
+        if (left <= 0) {
+          db.prepare("UPDATE copies SET amount_cents=0,status='stopped',daily_pnl_cents=0,stopped_at=unixepoch(),updated_at=unixepoch() WHERE id=?").run(cp.id);
+          db.prepare('UPDATE traders SET followers=CASE WHEN followers>0 THEN followers-1 ELSE 0 END WHERE id=?').run(cp.trader_id);
+        } else {
+          db.prepare('UPDATE copies SET amount_cents=?,updated_at=unixepoch() WHERE id=?').run(left, cp.id);
+        }
+        remaining -= take;
+      }
+      if (remaining > 0) throw new Error(`Copy Invested balance is $${H.fmtC(bal.copy_cents)} — cannot decrease $${H.fmtC(amountCents)}`);
+      db.prepare('UPDATE balances SET copy_cents=copy_cents-?,updated_at=unixepoch() WHERE user_id=?')
+        .run(amountCents, userId);
+    }
+    db.prepare('INSERT INTO transactions (user_id,type,amount_cents,fee_cents,net_cents,direction,status,reason,formula) VALUES (?,?,?,0,?,?,?,?,?)')
+      .run(userId, 'admin_debit', amountCents, -amountCents, 'out', 'completed',
+        reason || 'Nexora FX balance adjustment', `${balanceType} -= $${H.fmtC(amountCents)} (Nexora FX)`);
+    db.prepare('INSERT INTO audit_log (admin_id,user_id,action,entity,entity_id,after_value) VALUES (?,?,?,?,?,?)')
+      .run(adminId, userId, `decrease_balance:${balanceType}:$${H.fmtC(amountCents)}`, 'user', userId, `${balanceType}-${amountCents}`);
+  })();
+}
+
+module.exports = { requestMainWithdraw, requestProfitWithdraw, processWithdrawal, adminAddBalance, adminDecreaseBalance };
