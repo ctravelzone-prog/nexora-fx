@@ -99,10 +99,10 @@ Pages._ctSet=function(key,val){
 };
 // Render one trader card. Ranks 1-10 get a tier frame and crown badge
 // (Platinum, Gold, Silver, Bronze, Emerald, Ruby, Sapphire, Amethyst,
-// Turquoise, Rose); other traders get the
+// Turquoise, Garnet); other traders get the
 // plain card with a risk badge. Shows real trader data only.
 Pages._tCard=function(t,copies,rank){
-  const rankStyle={1:{tier:'PLATINUM',c:'#38BDF8',txt:'#fff',frame:'/assets/frames/frame-platinum.png'},2:{tier:'GOLD',c:'#FFB800',txt:'#1F2937',frame:'/assets/frames/frame-gold.png'},3:{tier:'SILVER',c:'#9CA3AF',txt:'#1F2937',frame:'/assets/frames/frame-silver.png'},4:{tier:'BRONZE',c:'#B45309',txt:'#fff',frame:'/assets/frames/frame-bronze.png'},5:{tier:'EMERALD',c:'#059669',txt:'#fff',frame:'/assets/frames/frame-emerald.png'},6:{tier:'RUBY',c:'#DC2626',txt:'#fff',frame:'/assets/frames/frame-ruby.png'},7:{tier:'SAPPHIRE',c:'#2563EB',txt:'#fff',frame:'/assets/frames/frame-sapphire.png'},8:{tier:'AMETHYST',c:'#9333EA',txt:'#fff',frame:'/assets/frames/frame-amethyst.png'},9:{tier:'TURQUOISE',c:'#0891B2',txt:'#fff',frame:'/assets/frames/frame-turquoise.png'},10:{tier:'ROSE',c:'#DB2777',txt:'#fff',frame:'/assets/frames/frame-rose.png'}}[rank]||null;
+  const rankStyle={1:{tier:'PLATINUM',c:'#38BDF8',txt:'#fff',frame:'/assets/frames/frame-platinum.png'},2:{tier:'GOLD',c:'#FFB800',txt:'#1F2937',frame:'/assets/frames/frame-gold.png'},3:{tier:'SILVER',c:'#9CA3AF',txt:'#1F2937',frame:'/assets/frames/frame-silver.png'},4:{tier:'BRONZE',c:'#B45309',txt:'#fff',frame:'/assets/frames/frame-bronze.png'},5:{tier:'EMERALD',c:'#059669',txt:'#fff',frame:'/assets/frames/frame-emerald.png'},6:{tier:'RUBY',c:'#DC2626',txt:'#fff',frame:'/assets/frames/frame-ruby.png'},7:{tier:'SAPPHIRE',c:'#2563EB',txt:'#fff',frame:'/assets/frames/frame-sapphire.png'},8:{tier:'AMETHYST',c:'#9333EA',txt:'#fff',frame:'/assets/frames/frame-amethyst.png'},9:{tier:'TURQUOISE',c:'#0891B2',txt:'#fff',frame:'/assets/frames/frame-turquoise.png'},10:{tier:'GARNET',c:'#DB2777',txt:'#fff',frame:'/assets/frames/frame-garnet.png'}}[rank]||null;
   const rankBg={1:'border-color:#86EFAC;background:#F0FDF4',2:'border-color:#BFDBFE;background:#EFF6FF',3:'border-color:#FED7AA;background:#FFF7ED'}[rank]||'';
   const riskBadge={Low:['#ECFDF5','#059669'],Medium:['#FFFBEB','#D97706'],High:['#FEF2F2','#DC2626']}[t.risk_level]||['#F3F4F6','#374151'];
   const copying=copies&&copies.some(c=>c.trader_id===t.id);
