@@ -121,7 +121,7 @@ const adminApi = {
   getForgetChat:(id)=>api.request('GET',`/api/admin/forget-requests/${id}/chat`,null,true),
   replyForget:(id,d)=>api.request('POST',`/api/admin/forget-requests/${id}/message`,d,true),
   rejectForgetRequest:(id)=>api.request('POST',`/api/admin/forget-requests/${id}/reject`,{},true),
-  getTicket:(id)=>api.request('GET',`/api/admin/tickets/${id}`,null,true),
+  getTicket:(id,isShowcase)=>api.request('GET',`/api/admin/tickets/${id}${isShowcase?'?is_showcase=1':''}`,null,true),
   replyTicket:(id,d)=>api.request('POST',`/api/admin/tickets/${id}/reply`,d,true),
   updateTicketStatus:(id,d)=>api.request('PUT',`/api/admin/tickets/${id}/status`,d,true),
 };

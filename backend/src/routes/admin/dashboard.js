@@ -20,8 +20,13 @@ router.get('/dashboard', authAdmin, (req,res)=>{
   const pendingDep=db.prepare(`SELECT COUNT(*) as c, COALESCE(SUM(amount_cents),0) as s FROM deposits WHERE status='pending'`).get();
   const pendingWd=db.prepare(`SELECT COUNT(*) as c, COALESCE(SUM(amount_cents),0) as s FROM withdrawals WHERE status='pending'`).get();
   const pendingKyc=db.prepare(`SELECT COUNT(*) as c FROM kyc_submissions WHERE status='pending'`).get().c;
-  const openTickets=db.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open'`).get().c;
-  const highTickets=db.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open' AND priority='high'`).get().c;
+  // Open tickets count real + showcase (v128.43): showcase tickets
+  // live in the showcase DB but the admin handles them here.
+  const scDb=getShowcaseDb();
+  const openTickets=db.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open'`).get().c
+    +scDb.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open'`).get().c;
+  const highTickets=db.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open' AND priority='high'`).get().c
+    +scDb.prepare(`SELECT COUNT(*) as c FROM support_tickets WHERE status='open' AND priority='high'`).get().c;
   const totalMain=db.prepare(`SELECT COALESCE(SUM(b.main_cents),0) as s FROM balances b JOIN users u ON b.user_id=u.id WHERE u.is_showcase=0`).get().s;
   const totalCopy=db.prepare(`SELECT COALESCE(SUM(b.copy_cents),0) as s FROM balances b JOIN users u ON b.user_id=u.id WHERE u.is_showcase=0`).get().s;
   const totalProfit=db.prepare(`SELECT COALESCE(SUM(amount_cents),0) as s FROM transactions WHERE type='daily_pnl' AND amount_cents>0`).get().s;
@@ -72,7 +77,8 @@ router.get('/notifications', authAdmin, (req,res)=>{
     if(n.reference_type==='showcase_withdrawal'||n.reference_type==='showcase_withdrawal_paid'||n.reference_type==='showcase_withdrawal_rejected'){const sc=getShowcaseDb();const r=sc.prepare('SELECT user_id FROM withdrawals WHERE id=?').get(n.reference_id);return r?sc.prepare('SELECT full_name,username,email FROM users WHERE id=?').get(r.user_id):null;}
     if(n.reference_type==='kyc'){const r=db.prepare('SELECT user_id FROM kyc_submissions WHERE id=?').get(n.reference_id);return r?userOf(r.user_id):null;}
     if(n.reference_type==='showcase_kyc'){const sc=getShowcaseDb();const r=sc.prepare('SELECT user_id FROM kyc_submissions WHERE id=?').get(n.reference_id);return r?sc.prepare('SELECT full_name,username,email FROM users WHERE id=?').get(r.user_id):null;}
-    if(n.reference_type==='ticket'){const r=db.prepare('SELECT user_id FROM support_tickets WHERE id=?').get(n.reference_id);return r?userOf(r.user_id):null;}
+    if(n.reference_type==='ticket'||n.reference_type==='ticket_reply'){const r=db.prepare('SELECT user_id FROM support_tickets WHERE id=?').get(n.reference_id);return r?userOf(r.user_id):null;}
+    if(n.reference_type==='showcase_ticket'||n.reference_type==='showcase_ticket_reply'){const sc=getShowcaseDb();const r=sc.prepare('SELECT user_id FROM support_tickets WHERE id=?').get(n.reference_id);return r?sc.prepare('SELECT full_name,username,email FROM users WHERE id=?').get(r.user_id):null;}
     if(n.reference_type==='forget_request'){const r=db.prepare('SELECT user_id FROM forget_requests WHERE id=?').get(n.reference_id);return r?userOf(r.user_id):null;}
     if(n.reference_type==='profile_request'){const r=db.prepare('SELECT user_id FROM profile_change_requests WHERE id=?').get(n.reference_id);return r?userOf(r.user_id):null;}
     return null;}catch(e){return null;}};
