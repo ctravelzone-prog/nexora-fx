@@ -2,7 +2,7 @@
  * copyTrade.js — Copy Trade page for Nexora FX.
  *
  * Shows real traders only (no fake numbers): a hero summary, a
- * TRENDING NOW strip, a Top 5 list ranked by win rate, the user's own
+ * TRENDING NOW strip, a Top 10 list ranked by win rate, the user's own
  * copies, and a searchable, filterable, sortable list of all traders.
  *
  * Key functions:
@@ -11,7 +11,7 @@
  * - Pages._ctList / Pages._ctSet — filter and sort the trader list
  *   (search text, My Traders, risk, Top/New, win rate / ROI / followers).
  * - Pages._tCard — one trader card, with tier frame and crown badge
- *   for the Top 5, real flag image, ROI, win rate, drawdown and risk.
+ *   for the Top 10, real flag image, ROI, win rate, drawdown and risk.
  * - Pages._copyModal / Pages._doCopy — start copying a trader
  *   (api.getMe for the Main Balance, then api.startCopy).
  * - Pages.traderDetail — single trader page (api.getTrader).
@@ -28,7 +28,7 @@ Pages._flagInfo={'🇬🇧':{c:'gb',n:'United Kingdom'},'🇺🇸':{c:'us',n:'Un
 // Returns an empty string for an unknown emoji.
 Pages._flagImg=function(emoji,px,round){var f=Pages._flagInfo[emoji];if(!f)return '';var st=round?('width:'+px+'px;height:'+px+'px;border-radius:50%;object-fit:cover'):('width:'+px+'px;height:auto;border-radius:2px');return '<img src="https://flagcdn.com/w40/'+f.c+'.png" alt="'+f.n+'" style="'+st+'" onerror="this.remove()">';};
 // Copy Trade page. Loads traders and the user's copies, computes the
-// hero stats and the Trending / Top 5 lists, then renders the page.
+// hero stats and the Trending / Top 10 lists, then renders the page.
 Pages.copyTrade=async function(){
   try{
     const traders=await api.getTraders();
@@ -42,9 +42,9 @@ Pages.copyTrade=async function(){
     const _cs=App.state.settings&&App.state.settings.copying_count;
     let copyingShown=copies.length;
     if(_cs!==undefined&&_cs!==null&&String(_cs).trim()!==''){const _n=Number(String(_cs).replace(/,/g,''));if(!isNaN(_n))copyingShown=_n.toLocaleString('en-US');}
-    // Trending: top 5 by ROI. Top 5: ranked by win rate, not ROI.
+    // Trending: top 5 by ROI. Top 10: ranked by win rate, not ROI.
     const trending=[...traders].sort((a,b)=>(b.roi_percent||0)-(a.roi_percent||0)).slice(0,5);
-    const top=[...traders].sort((a,b)=>(b.win_rate||0)-(a.win_rate||0)).slice(0,5);
+    const top=[...traders].sort((a,b)=>(b.win_rate||0)-(a.win_rate||0)).slice(0,10);
     Components.layout(`
       <div class="rounded-2xl p-6 mb-6 text-white" style="background:linear-gradient(135deg,#FF6A00,#FF8C33)">
         <h2 class="text-2xl font-bold mb-1">Copy Top Traders</h2>
@@ -97,11 +97,12 @@ Pages._ctSet=function(key,val){
   const myBtn=document.getElementById('ct-mybtn');
   if(myBtn){myBtn.style.background=Pages._ct.my?'#EA580C':'';myBtn.style.color=Pages._ct.my?'#fff':'';myBtn.style.borderColor=Pages._ct.my?'#EA580C':'';}
 };
-// Render one trader card. Ranks 1-5 get a tier frame and crown badge
-// (Platinum, Gold, Silver, Bronze, Emerald); other traders get the
+// Render one trader card. Ranks 1-10 get a tier frame and crown badge
+// (Platinum, Gold, Silver, Bronze, Emerald, Ruby, Sapphire, Amethyst,
+// Turquoise, Rose); other traders get the
 // plain card with a risk badge. Shows real trader data only.
 Pages._tCard=function(t,copies,rank){
-  const rankStyle={1:{tier:'PLATINUM',c:'#38BDF8',txt:'#fff',frame:'/assets/frames/frame-platinum.png'},2:{tier:'GOLD',c:'#FFB800',txt:'#1F2937',frame:'/assets/frames/frame-gold.png'},3:{tier:'SILVER',c:'#9CA3AF',txt:'#1F2937',frame:'/assets/frames/frame-silver.png'},4:{tier:'BRONZE',c:'#B45309',txt:'#fff',frame:'/assets/frames/frame-bronze.png'},5:{tier:'EMERALD',c:'#059669',txt:'#fff',frame:'/assets/frames/frame-emerald.png'}}[rank]||null;
+  const rankStyle={1:{tier:'PLATINUM',c:'#38BDF8',txt:'#fff',frame:'/assets/frames/frame-platinum.png'},2:{tier:'GOLD',c:'#FFB800',txt:'#1F2937',frame:'/assets/frames/frame-gold.png'},3:{tier:'SILVER',c:'#9CA3AF',txt:'#1F2937',frame:'/assets/frames/frame-silver.png'},4:{tier:'BRONZE',c:'#B45309',txt:'#fff',frame:'/assets/frames/frame-bronze.png'},5:{tier:'EMERALD',c:'#059669',txt:'#fff',frame:'/assets/frames/frame-emerald.png'},6:{tier:'RUBY',c:'#DC2626',txt:'#fff',frame:'/assets/frames/frame-ruby.png'},7:{tier:'SAPPHIRE',c:'#2563EB',txt:'#fff',frame:'/assets/frames/frame-sapphire.png'},8:{tier:'AMETHYST',c:'#9333EA',txt:'#fff',frame:'/assets/frames/frame-amethyst.png'},9:{tier:'TURQUOISE',c:'#0891B2',txt:'#fff',frame:'/assets/frames/frame-turquoise.png'},10:{tier:'ROSE',c:'#DB2777',txt:'#fff',frame:'/assets/frames/frame-rose.png'}}[rank]||null;
   const rankBg={1:'border-color:#86EFAC;background:#F0FDF4',2:'border-color:#BFDBFE;background:#EFF6FF',3:'border-color:#FED7AA;background:#FFF7ED'}[rank]||'';
   const riskBadge={Low:['#ECFDF5','#059669'],Medium:['#FFFBEB','#D97706'],High:['#FEF2F2','#DC2626']}[t.risk_level]||['#F3F4F6','#374151'];
   const copying=copies&&copies.some(c=>c.trader_id===t.id);
