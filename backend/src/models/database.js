@@ -132,6 +132,13 @@ function applyMigrations(handle) {
     try{const cols=handle.prepare("PRAGMA table_info(withdrawals)").all();if(!cols.some(c=>c.name==='auto')){handle.exec('ALTER TABLE withdrawals ADD COLUMN auto INTEGER NOT NULL DEFAULT 0');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(withdrawals)").all();if(!cols.some(c=>c.name==='fail_reason')){handle.exec('ALTER TABLE withdrawals ADD COLUMN fail_reason TEXT');}}catch(_){}
     try{handle.exec(`CREATE TABLE IF NOT EXISTS user_addresses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id), address TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT (unixepoch()), UNIQUE(user_id, address))`);}catch(_){}
+    // Welcome Bonus (v128.42): each $10 bonus the admin adds by hand
+    // after KYC approval is tracked here and auto-removed 1.5 months
+    // (45 days) after the KYC approval day — profit earned stays.
+    try{handle.exec(`CREATE TABLE IF NOT EXISTS welcome_bonuses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id), amount_cents INTEGER NOT NULL, granted_at INTEGER NOT NULL DEFAULT (unixepoch()), expires_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', cut_cents INTEGER NOT NULL DEFAULT 0, expired_at INTEGER, warned_at INTEGER, granted_by INTEGER)`);}catch(_){}
+    // Trader Cut percentage (v128.42): the admin selects how many
+    // percent of each copy is lost (was always 100). Old cuts = 100.
+    try{const cols=handle.prepare("PRAGMA table_info(trader_cuts)").all();if(cols.length&&!cols.some(c=>c.name==='cut_percent')){handle.exec('ALTER TABLE trader_cuts ADD COLUMN cut_percent INTEGER NOT NULL DEFAULT 100');}}catch(_){}
 }
 // Opens one database file: WAL + FKs + transaction shim + both schemas +
 // the column migrations. Used for the main DB and the showcase DB.

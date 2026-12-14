@@ -20,6 +20,7 @@ const { getDb, getShowcaseDb } = require('../../models/database');
 const { USERNAME_RE } = require('../../services/usernameService');
 const { authAdmin, superAdminOnly } = require('../../middleware/auth');
 const { adminAddBalance } = require('../../services/withdrawService');
+const { recordWelcomeBonus } = require('../../services/welcomeBonus');
 
 // GET / — all real users (showcase accounts excluded), newest first.
 router.get('/', authAdmin, (req,res)=>{
@@ -38,10 +39,13 @@ router.get('/:id', authAdmin, (req,res)=>{
   const user=db.prepare('SELECT u.*,b.main_cents,b.copy_cents,b.profit_cents,b.total_deposited_cents,b.total_withdrawn_cents FROM users u LEFT JOIN balances b ON u.id=b.user_id WHERE u.id=?').get(req.params.id);
   if(!user) return res.status(404).json({error:'User not found'});
   const copies=db.prepare(`SELECT c.*,t.name as trader_name FROM copies c JOIN traders t ON c.trader_id=t.id WHERE c.user_id=? AND c.status='active'`).all(user.id);
+  // Active welcome bonuses (v128.42) with their auto-removal date.
+  let welcomeBonuses=[];
+  try{ welcomeBonuses=db.prepare("SELECT id,amount_cents,granted_at,expires_at FROM welcome_bonuses WHERE user_id=? AND status='active' ORDER BY expires_at").all(user.id); }catch(_){}
   // Active ban (v128.27), if any — with the reason label for the admin.
   const { getActiveBan, BAN_REASONS } = require('../../services/banService');
   const ban=getActiveBan(db,user.id);
-  res.json({...user,copies,ban: ban ? {...ban, reason_label: BAN_REASONS[ban.reason] || ban.reason} : null});
+  res.json({...user,copies,welcome_bonuses:welcomeBonuses,ban: ban ? {...ban, reason_label: BAN_REASONS[ban.reason] || ban.reason} : null});
 });
 
 // Delete a user (fake/spam accounts). Super Admin only. Removes the user AND all
@@ -86,6 +90,8 @@ router.delete('/:id', authAdmin, superAdminOnly, (req,res)=>{
     // row stays) failed with "FOREIGN KEY constraint failed" (Noble
     // Howard, live admin panel, 11 Dec 2026).
     db.prepare('DELETE FROM user_bans WHERE user_id=?').run(id);
+    // v128.42: welcome_bonuses references users(id) too.
+    db.prepare('DELETE FROM welcome_bonuses WHERE user_id=?').run(id);
     db.prepare('DELETE FROM user_addresses WHERE user_id=?').run(id);
     db.prepare('DELETE FROM payment_attempts WHERE user_id=?').run(id);
     db.prepare('DELETE FROM showcase_profit_log WHERE user_id=?').run(id);
@@ -117,6 +123,10 @@ router.put('/:id/toggle-active', authAdmin, (req,res)=>{
 // exact reason. 'none' (default) sends no notification (v128.9).
 // Texts are Siam's exact words (10 Nov 2026); ** stripped — the
 // notification UI is plain text and the title is already bold.
+// Welcome Bonus (v128.42): a Main credit with the 'bonus' notification
+// is the $10 KYC welcome bonus — it does not count as a deposit and
+// is auto-removed 1.5 months after the KYC approval day (profit
+// earned with it stays). See services/welcomeBonus.js.
 const ADD_BALANCE_NOTIFS={
   bonus:{title:'\u{1F381} Special Welcome Bonus from NEXORA! \u{1F389}',body:(amt)=>`Congratulations!\n\nYour $${amt} Welcome Bonus has been successfully credited to your NEXORA account.\n\nThank you for choosing NEXORA. We wish you success in your copy trading journey!\n\nHappy Copy Trading! \u{1F680}\n\n\u2014 Team NEXORA`},
   deposit:{title:'\u{1F4B0} Deposit Successful \u2013 NEXORA! \u{1F389}',body:(amt)=>`Congratulations!\n\nYour deposit of $${amt} has been successfully processed and credited to your NEXORA account.\n\nThank you for choosing NEXORA. We're glad to have you with us!\n\nHappy Copy Trading! \u{1F680}\n\n\u2014 Team NEXORA`},
@@ -128,7 +138,10 @@ router.post('/:id/add-balance', authAdmin, (req,res)=>{
     const {amount,type,reason,notify}=req.body;
     if(!amount) return res.status(400).json({error:'Amount required'});
     const amt=parseFloat(amount).toFixed(2);
-    adminAddBalance(parseInt(req.params.id),Math.round(parseFloat(amount)*100),type||'main',req.adminId,reason);
+    const isWelcomeBonus=notify==='bonus'&&(type||'main')==='main';
+    adminAddBalance(parseInt(req.params.id),Math.round(parseFloat(amount)*100),type||'main',req.adminId,reason,
+      isWelcomeBonus?{countAsDeposit:false}:undefined);
+    if(isWelcomeBonus) recordWelcomeBonus(parseInt(req.params.id),Math.round(parseFloat(amount)*100),req.adminId);
     const tpl=ADD_BALANCE_NOTIFS[notify];
     if(tpl){
       const db=getDb();
@@ -314,6 +327,7 @@ router.delete('/showcase/:id', authAdmin, superAdminOnly, (req,res)=>{
     // v128.39: user_bans also references users(id) — showcase users cannot
     // be banned, but delete the rows anyway so the route never FK-fails.
     db.prepare('DELETE FROM user_bans WHERE user_id=?').run(u.id);
+    db.prepare('DELETE FROM welcome_bonuses WHERE user_id=?').run(u.id);
     db.prepare('DELETE FROM showcase_profit_log WHERE user_id=?').run(u.id);
     // v128.17: these also reference users(id) with no cascade — a showcase
     // user who had withdrawn (user_addresses) or a failed deposit verify

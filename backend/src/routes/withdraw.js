@@ -14,6 +14,7 @@ const { authImpersonation } = require('../middleware/auth');
 const { requestMainWithdraw, requestProfitWithdraw } = require('../services/withdrawService');
 const { getBalance, getMoneySettings, calcMainWithdrawFee, getSetting } = require('../services/moneyHelpers');
 const { tryAutoWithdraw, isBep20Address } = require('../services/autoPayments');
+const { isAccountActivated, ACTIVATION_DEPOSIT_CENTS } = require('../services/welcomeBonus');
 
 // GET /api/withdraw/info — get withdraw info for the user
 // GET /info — lock and fee status for the withdraw form. A month is
@@ -32,10 +33,15 @@ router.get('/info', authImpersonation, (req,res)=>{
     const elapsed=(now-firstDep)/(30.44*24*3600);
     monthsRemaining=Math.max(0,Math.ceil(s.lockMonths-elapsed));
   }
+  // Account activation (v128.42): profit withdrawal unlocks after
+  // $100 of approved real deposits. Showcase accounts are exempt.
+  const me=db.prepare('SELECT is_showcase FROM users WHERE id=?').get(req.userId);
+  const accountActivated=(me&&me.is_showcase===1)?true:isAccountActivated(db,req.userId);
   res.json({main_cents:bal.main_cents,profit_cents:bal.profit_cents,
     early_fee_percent:s.earlyFeeBp/100,regular_fee_percent:s.regularFeeBp/100,is_locked:isLocked,
     profit_min_cents:s.profitMinCents,unlock_date:unlockDate,
-    months_remaining:monthsRemaining,first_deposit_at:firstDep});
+    months_remaining:monthsRemaining,first_deposit_at:firstDep,
+    account_activated:accountActivated,activation_deposit_cents:ACTIVATION_DEPOSIT_CENTS});
 });
 
 // POST /api/withdraw/main
@@ -91,7 +97,7 @@ router.post('/profit', authImpersonation, async (req,res)=>{
       return res.json({success:true,auto_sent:true,message:'Profit withdrawal sent automatically. Binance withdrawal ID: ' + auto.txId,...result});
     }
     res.json({success:true,auto_sent:false,message:'Profit withdrawal submitted. Awaiting approval.',...result});
-  }catch(e){res.status(400).json({error:e.message});}
+  }catch(e){res.status(e.code==='ACCOUNT_NOT_ACTIVATED'?403:400).json({error:e.message,code:e.code||null});}
 });
 
 // GET /api/withdraw/history

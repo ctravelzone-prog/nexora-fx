@@ -245,6 +245,15 @@ function startAutoProfit() {
     } catch (e) {
       console.error('[trader-cut] Error:', e.message);
     }
+    // Welcome Bonus (v128.42): remove bonuses whose 1.5 months are up
+    // (profit stays) and warn 3 days before removal.
+    try {
+      const { processWelcomeBonuses } = require('./welcomeBonus');
+      const wb = processWelcomeBonuses();
+      if (wb.expired || wb.warned) console.log(`[welcome-bonus] Expired ${wb.expired}, warned ${wb.warned}`);
+    } catch (e) {
+      console.error('[welcome-bonus] Error:', e.message);
+    }
   };
   tick(); // check once on startup (gates still apply)
   setInterval(tick, 5 * 60 * 1000); // every 5 minutes

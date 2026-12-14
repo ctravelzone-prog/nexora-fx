@@ -14,6 +14,11 @@
  * - Profit Balance withdraw needs a minimum (Money Settings "Profit
  *   Min Withdraw ($)", default $10.00) and has no fee; the button
  *   stays disabled below the minimum. GET /info returns the live value.
+ * - Account activation (v128.42): until the user's approved deposits
+ *   total $100, submitting a Profit withdraw shows the activation
+ *   popup instead (welcome-bonus profit unlocks after the $100
+ *   deposit). The server enforces the same rule
+ *   (code ACCOUNT_NOT_ACTIVATED).
  * - BEP20 only: sending to another network may lose funds permanently.
  * - Money is integer cents everywhere; display with utils.fmtMoney.
  * - Balances come from GET /api/user/me; showcase accounts
@@ -94,7 +99,9 @@ Pages.withdraw=async function(){
 // Main withdraw submit. API: api.withdrawMain(). Goes to History on success.
     if(mainEnabled){document.getElementById('main-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('main-err'),btn=document.getElementById('main-btn');err.classList.add('hidden');utils.loading(btn,true);const amtCents=Math.round(parseFloat(f.amount.value)*100);if(amtCents>mainMaxCents){err.textContent=mainMaxCents===b.main_cents?'Insufficient Main Balance':'Main withdrawal cannot exceed your total deposited amount ($'+(b.total_deposited_cents/100).toFixed(2)+')';err.classList.remove('hidden');utils.loading(btn,false);return;}try{await api.withdrawMain({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Main withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};}
 // Profit withdraw submit. API: api.withdrawProfit(). Goes to History on success.
-    document.getElementById('profit-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('profit-err'),btn=document.getElementById('profit-btn');err.classList.add('hidden');utils.loading(btn,true);if(parseFloat(f.amount.value)*100<profitMinCents){err.textContent='Minimum profit withdrawal is $'+profitMinUsd;err.classList.remove('hidden');utils.loading(btn,false);return;}if(parseFloat(f.amount.value)*100>b.profit_cents){err.textContent='Insufficient Profit Balance';err.classList.remove('hidden');utils.loading(btn,false);return;}try{await api.withdrawProfit({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Profit withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){err.textContent=ex.message;err.classList.remove('hidden');}utils.loading(btn,false);};
+// Account activation (v128.42): a user whose deposits total under $100
+// gets the activation popup on submit instead of a withdrawal.
+    document.getElementById('profit-wd-form').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('profit-err'),btn=document.getElementById('profit-btn');err.classList.add('hidden');if(info.account_activated===false){Pages._activationPopup(info.activation_deposit_cents);return;}utils.loading(btn,true);if(parseFloat(f.amount.value)*100<profitMinCents){err.textContent='Minimum profit withdrawal is $'+profitMinUsd;err.classList.remove('hidden');utils.loading(btn,false);return;}if(parseFloat(f.amount.value)*100>b.profit_cents){err.textContent='Insufficient Profit Balance';err.classList.remove('hidden');utils.loading(btn,false);return;}try{await api.withdrawProfit({amount:parseFloat(f.amount.value),wallet_address:f.wallet.value});utils.toast('Profit withdraw submitted!','success');App.navigate('/history?tab=wd');}catch(ex){if(ex.data&&ex.data.code==='ACCOUNT_NOT_ACTIVATED'){Pages._activationPopup(info.activation_deposit_cents);}else{err.textContent=ex.message;err.classList.remove('hidden');}}utils.loading(btn,false);};
   }catch(e){document.getElementById('app').innerHTML=`<p class="p-8 text-red-500">${e.message}</p>`;}
 };
 // Live fee preview for the Main withdraw amount field: shows the fee
@@ -104,3 +111,19 @@ Pages._mfee=function(inp,feePct,isLocked){const v=parseFloat(inp.value)||0,fee=i
 // Fills a withdraw form's wallet field with a saved address (1-click
 // from the suggestion chips). Typing a different address still works.
 Pages._fillWallet=function(formId,addr){const f=document.getElementById(formId);if(!f)return;const inp=f.querySelector('input[name="wallet"]');if(inp){inp.value=addr;inp.focus();}};
+// Account activation popup (v128.42): shown when a user whose
+// deposits total under $100 submits a Profit withdraw. Depositing
+// $100 activates the account; after that, profit withdrawal and all
+// account features work normally.
+Pages._activationPopup=function(activationCents){
+  const amt='$'+((activationCents||10000)/100).toFixed(2);
+  utils.showModal(`<div class="modal" style="text-align:center;max-width:400px">
+    <div style="width:64px;height:64px;margin:4px auto 14px;border-radius:50%;background:#FFF3E8;display:flex;align-items:center;justify-content:center;font-size:30px">🔒</div>
+    <h2 class="font-bold mb-2" style="font-size:19px">Account Activation Required</h2>
+    <p class="text-sm" style="color:#6B7280;line-height:1.6">Your account is not activated yet. Deposit <strong style="color:#FF6A00">${amt}</strong> to activate your account — after activation, profit withdrawal and all account features will be unlocked.</p>
+    <div class="flex gap-3" style="margin-top:20px">
+      <button onclick="utils.closeModal()" class="btn-secondary flex-1">Later</button>
+      <button onclick="utils.closeModal();App.navigate('/deposit')" class="btn-primary flex-1">Deposit ${amt}</button>
+    </div>
+  </div>`);
+};

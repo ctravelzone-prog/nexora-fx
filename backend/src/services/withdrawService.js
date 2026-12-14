@@ -9,6 +9,7 @@
 const { getDb, getMainDb } = require('../models/database');
 const H = require('./moneyHelpers');
 const { confirmAddress } = require('./autoPayments');
+const { isAccountActivated, ACTIVATION_DEPOSIT_CENTS } = require('./welcomeBonus');
 
 // Creates a Main withdrawal request: computes the fee (early 15% inside
 // the 3-month lock, otherwise the regular fee), refuses when Main cannot
@@ -48,7 +49,12 @@ function requestMainWithdraw(userId, amountCents, walletAddress) {
 
 // Creates a Profit withdrawal request: same flow as Main, but no fee
 // and a $10 minimum. Refused when the amount is below the minimum or
-// above the Profit Balance.
+// above the Profit Balance. Account activation (v128.42): a real user
+// whose approved deposits total less than $100 cannot withdraw profit
+// yet — the welcome-bonus profit unlocks only after the $100
+// activation deposit. The error carries code ACCOUNT_NOT_ACTIVATED so
+// the withdraw page shows the activation popup. Showcase/demo
+// accounts are exempt (admin-set display money, not bonus money).
 function requestProfitWithdraw(userId, amountCents, walletAddress) {
   const db = getDb(), s = H.getMoneySettings();
   const u0 = db.prepare('SELECT is_showcase, showcase_profit_cents FROM users WHERE id=?').get(userId);
@@ -61,6 +67,11 @@ function requestProfitWithdraw(userId, amountCents, walletAddress) {
       if (amountCents > (u0.showcase_profit_cents || 0)) throw new Error('Insufficient Profit Balance');
       db.prepare('UPDATE users SET showcase_profit_cents=showcase_profit_cents-? WHERE id=?').run(amountCents, userId);
     } else {
+      if (!isAccountActivated(db, userId)) {
+        const e = new Error(`Deposit $${H.fmtC(ACTIVATION_DEPOSIT_CENTS)} to activate your account before withdrawing profit.`);
+        e.code = 'ACCOUNT_NOT_ACTIVATED';
+        throw e;
+      }
       const bal = H.getOrCreateBalance(userId);
       if (bal.profit_cents < s.profitMinCents)
         throw new Error(`Profit Balance must be at least $${H.fmtC(s.profitMinCents)} to withdraw`);
@@ -160,7 +171,10 @@ function processWithdrawal(withdrawalId, action, adminId, adminNote) {
 
 // Admin credits a user's Main or Profit Balance: updates the balance,
 // writes a completed 'admin_credit' transaction and an audit_log entry.
-function adminAddBalance(userId, amountCents, balanceType, adminId, reason) {
+// opts.countAsDeposit=false (welcome bonus, v128.42): the credit lands
+// in Main but does NOT count as deposited money — no withdraw-cap
+// raise, no lock start, no account activation.
+function adminAddBalance(userId, amountCents, balanceType, adminId, reason, opts) {
   const db = getDb();
   return db.transaction(() => {
     H.getOrCreateBalance(userId);
@@ -170,8 +184,10 @@ function adminAddBalance(userId, amountCents, balanceType, adminId, reason) {
     // withdraw max (total_deposited_cents). Without this, a user with only
     // admin-added money showed "Locked until — / 0 months remaining" and
     // Max $0.00, and could never withdraw it. Profit credits touch
-    // neither (Profit has no lock and no deposit cap).
-    if (balanceType === 'main') {
+    // neither (Profit has no lock and no deposit cap). The welcome
+    // bonus is the one exception (v128.42): try-money that expires
+    // after 1.5 months, so it must not look like a deposit.
+    if (balanceType === 'main' && !(opts && opts.countAsDeposit === false)) {
       db.prepare('UPDATE balances SET main_cents=main_cents+?,total_deposited_cents=total_deposited_cents+?,first_deposit_at=COALESCE(first_deposit_at,unixepoch()),updated_at=unixepoch() WHERE user_id=?').run(amountCents, amountCents, userId);
     } else {
       db.prepare(`UPDATE balances SET ${col}=${col}+?,updated_at=unixepoch() WHERE user_id=?`).run(amountCents, userId);
