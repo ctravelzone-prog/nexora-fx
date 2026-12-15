@@ -14,10 +14,10 @@
 // withdrawService.adminAddBalance opts.countAsDeposit).
 //
 // Account activation: profit withdrawal stays locked until the user
-// has made real deposits totalling $100 (approved rows in the
-// deposits table — Binance Pay / BEP20 / admin-approved). Admin
-// balance credits never activate an account. Once activated, the
-// account stays activated.
+// has put in $100 — approved real deposits, or total_deposited_cents
+// reaching $100 (v128.45, so earlier depositors and admin-credited
+// Main money count; the welcome bonus never does). Once activated,
+// the account stays activated.
 const { getDb, getMainDb, getShowcaseDb } = require('../models/database');
 const H = require('./moneyHelpers');
 
@@ -25,11 +25,19 @@ const BONUS_DAYS = 45; // 1.5 months
 const WARN_BEFORE_SECONDS = 3 * 24 * 3600;
 const ACTIVATION_DEPOSIT_CENTS = 10000; // $100 of real deposits
 
-// True when the user's approved real deposits total $100 or more —
-// the account is activated and profit withdrawal is unlocked.
+// True when the user has put in $100 or more — the account is
+// activated and profit withdrawal is unlocked. Counts approved real
+// deposits AND total_deposited_cents (v128.45): users who deposited
+// before the activation gate existed, or whose money Siam added by
+// hand from the admin panel (Main credits count as deposited since
+// v128.13, but leave no deposits row), were wrongly blocked. The
+// welcome bonus never raises total_deposited_cents, so bonus-only
+// users stay unactivated until they really deposit $100.
 function isAccountActivated(db, userId) {
-  const row = db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS total FROM deposits WHERE user_id=? AND status='approved'").get(userId);
-  return (row.total || 0) >= ACTIVATION_DEPOSIT_CENTS;
+  const dep = db.prepare("SELECT COALESCE(SUM(amount_cents),0) AS total FROM deposits WHERE user_id=? AND status='approved'").get(userId);
+  if ((dep.total || 0) >= ACTIVATION_DEPOSIT_CENTS) return true;
+  const bal = db.prepare('SELECT total_deposited_cents FROM balances WHERE user_id=?').get(userId);
+  return !!bal && (bal.total_deposited_cents || 0) >= ACTIVATION_DEPOSIT_CENTS;
 }
 
 // Records a welcome bonus grant (admin Add Balance, Main credit with
