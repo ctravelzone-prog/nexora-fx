@@ -11,7 +11,7 @@ const router = require('express').Router();
 const { getDb, getMainDb } = require('../models/database');
 const { authImpersonation } = require('../middleware/auth');
 const { getSetting } = require('../services/moneyHelpers');
-const { tryAutoDeposit, isTxRefUsed } = require('../services/autoPayments');
+const { tryAutoDeposit, isTxRefUsed, sweepBelowMinimumDeposits } = require('../services/autoPayments');
 
 // POST / — submit a deposit. Body: txid, amount (dollars). Side effects:
 // deposits row (pending) + pending transactions row (reference DEP-<id>)
@@ -76,8 +76,16 @@ router.post('/', authImpersonation, async (req,res)=>{
       getMainDb().prepare("DELETE FROM admin_notifications WHERE reference_id=? AND reference_type IN ('deposit','showcase_deposit')").run(depId);
       return res.status(400).json({error:'We could not verify this payment. Please check the Transaction ID and amount, then submit again.'});
     }
+    // Held below-minimum sweep (v128.48): if this deposit brings the
+    // user's total put in to $100, held verified below-minimum
+    // deposits approve automatically too.
+    let sweep = { approved: 0, ids: [] };
+    try { sweep = sweepBelowMinimumDeposits(db, req.userId); } catch (e) { console.error('[deposit] below-min sweep threw:', e?.message || e); }
     if (auto && auto.auto) {
       return res.json({success:true,auto_approved:true,message:'Deposit verified and credited to your Main Balance.',id:depId});
+    }
+    if (sweep.ids.includes(depId)) {
+      return res.json({success:true,auto_approved:true,message:'Deposit verified and credited to your Main Balance. Your account is now activated.',id:depId});
     }
     const why = belowMinimum
       ? `Deposit submitted. It is below the minimum deposit of $${(minDepositCents/100).toFixed(2)}, so our team will review it manually.`

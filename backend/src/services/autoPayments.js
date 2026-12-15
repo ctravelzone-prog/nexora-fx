@@ -355,6 +355,39 @@ async function tryAutoDeposit({ userId, depositId, method, txRef, amountCents, d
   return { auto: true };
 }
 
+// Below-minimum auto-approve sweep (v128.48, Siam's request): a user
+// who mistakenly deposited below the minimum (e.g. $20) has that
+// verified deposit held pending. When their total put in — approved
+// deposits / total_deposited, plus the held verified below-minimum
+// deposits — reaches the $100 activation amount, the held deposits
+// approve automatically (balance added, account activated). E.g.
+// $20 held + later $80 verified = $100 → both approve. Only VERIFIED
+// held deposits sweep; unverifiable ones stay for manual review.
+// Activation stays $100 regardless of the minimum-deposit setting.
+function sweepBelowMinimumDeposits(db, userId) {
+  const udb = db || getDb();
+  const u = udb.prepare('SELECT is_showcase FROM users WHERE id=?').get(userId);
+  if (u && u.is_showcase === 1) return { approved: 0, ids: [] };
+  const minDepositCents = parseInt(H.getSetting('min_deposit_cents', '5000') || '5000', 10);
+  const pending = udb.prepare(
+    "SELECT id, amount_cents FROM deposits WHERE user_id=? AND status='pending' AND amount_cents<? AND verified_detail IS NOT NULL ORDER BY created_at, id"
+  ).all(userId, minDepositCents);
+  if (!pending.length) return { approved: 0, ids: [] };
+  const approvedDep = udb.prepare("SELECT COALESCE(SUM(amount_cents),0) AS total FROM deposits WHERE user_id=? AND status='approved'").get(userId).total || 0;
+  const bal = udb.prepare('SELECT total_deposited_cents FROM balances WHERE user_id=?').get(userId);
+  const putIn = Math.max(approvedDep, (bal && bal.total_deposited_cents) || 0);
+  const pendingSum = pending.reduce((s, d) => s + d.amount_cents, 0);
+  const { ACTIVATION_DEPOSIT_CENTS } = require('./welcomeBonus');
+  if (putIn + pendingSum < ACTIVATION_DEPOSIT_CENTS) return { approved: 0, ids: [] };
+  const ids = [];
+  for (const d of pending) {
+    applyDeposit(userId, d.id, d.amount_cents, 0);
+    try { udb.prepare('UPDATE deposits SET auto=1 WHERE id=?').run(d.id); } catch (_) {}
+    ids.push(d.id);
+  }
+  return { approved: ids.length, ids, totalCents: pendingSum };
+}
+
 // --- Binance Spot withdrawal ------------------------------------------------
 // Signed POST /sapi/v1/capital/withdraw/apply (coin USDT, network BSC).
 // Returns { ok:true, id } or { ok:false, reason, message }.
@@ -547,7 +580,7 @@ module.exports = {
   usdtToWei, weiToUsdtString, centsToUsdt, isBep20Address,
   getAutoSettings, verifyBep20Tx, verifyBinancePayTx,
   recordPaymentAttempt, isTxRefUsed,
-  tryAutoDeposit, tryAutoWithdraw,
+  tryAutoDeposit, tryAutoWithdraw, sweepBelowMinimumDeposits,
   isAddressConfirmed, confirmAddress,
   dailyUserTotal, dailyGlobalTotal, dhakaDayStartSec,
 };

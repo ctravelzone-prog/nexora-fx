@@ -16,7 +16,7 @@ const { getDb, getMainDb, getShowcaseDb, runWithDb } = require('../../models/dat
 const { authAdmin } = require('../../middleware/auth');
 const { applyDeposit } = require('../../services/moneyService');
 const { processWithdrawal } = require('../../services/withdrawService');
-const { tryAutoWithdraw, confirmAddress, getAutoSettings } = require('../../services/autoPayments');
+const { tryAutoWithdraw, confirmAddress, getAutoSettings, sweepBelowMinimumDeposits } = require('../../services/autoPayments');
 const { markAdminNotifRead, getSetting } = require('../../services/moneyHelpers');
 
 // GET /deposits — all deposit requests with user name/username, newest
@@ -52,6 +52,9 @@ router.post('/deposits/:id/approve', authAdmin, (req,res)=>{
     if(!dep||dep.status!=='pending') return res.status(400).json({error:'Deposit not found or already processed'});
     if (isSc) runWithDb(db, ()=>applyDeposit(dep.user_id,dep.id,dep.amount_cents,req.adminId));
     else applyDeposit(dep.user_id,dep.id,dep.amount_cents,req.adminId);
+    // Held below-minimum sweep (v128.48): a manual approval that brings
+    // the user's total to $100 auto-approves held verified deposits.
+    if (!isSc) { try { sweepBelowMinimumDeposits(db, dep.user_id); } catch (e) { console.error('[admin] below-min sweep threw:', e?.message || e); } }
     // Work done — clear this deposit's admin notification (the request
     // row AND the "Deposit approved" row applyDeposit just made) so the
     // bell badge goes away without "Mark All Read". Admin notifications
