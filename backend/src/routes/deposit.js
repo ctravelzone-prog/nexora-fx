@@ -55,12 +55,26 @@ router.post('/', authImpersonation, async (req,res)=>{
     // manual review — the failure is recorded in payment_attempts.
     let auto = null;
     try {
-      // Below-minimum deposits are manual-review only (v128.46).
-      auto = belowMinimum ? { auto:false, reason:'below-minimum' }
-        : await tryAutoDeposit({ userId: req.userId, depositId: depId, method: apiMethod, txRef: ref, amountCents, db });
+      // Fake-submission gate (v128.47, Siam's request): every deposit
+      // is matched against Binance / the BEP20 chain first. Below-
+      // minimum deposits verify but never auto-credit (manual review).
+      auto = await tryAutoDeposit({ userId: req.userId, depositId: depId, method: apiMethod, txRef: ref, amountCents, db,
+        verifyOnly: belowMinimum, forceVerify: true });
     } catch (e) {
       console.error('[deposit] auto verify threw:', e?.message || e);
       auto = { auto: false, reason: 'api-error' };
+    }
+    // Definitive verification failure = fake submission: remove it so
+    // it never reaches the admin panel, and tell the user to recheck.
+    // Unverifiable right now (geo-blocked / API error / not configured)
+    // still goes to the admin for manual review — never block a real
+    // deposit just because Binance could not be reached.
+    const FAKE_REASONS=['not-found','wrong-recipient','wrong-amount','no-usdt-transfer','failed','bad-format'];
+    if (auto && !auto.auto && FAKE_REASONS.includes(auto.reason)) {
+      db.prepare('DELETE FROM deposits WHERE id=?').run(depId);
+      db.prepare('DELETE FROM transactions WHERE reference=?').run(`DEP-${depId}`);
+      getMainDb().prepare("DELETE FROM admin_notifications WHERE reference_id=? AND reference_type IN ('deposit','showcase_deposit')").run(depId);
+      return res.status(400).json({error:'We could not verify this payment. Please check the Transaction ID and amount, then submit again.'});
     }
     if (auto && auto.auto) {
       return res.json({success:true,auto_approved:true,message:'Deposit verified and credited to your Main Balance.',id:depId});

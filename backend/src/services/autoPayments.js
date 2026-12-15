@@ -6,11 +6,16 @@
 // and referral rules, and the Nexora site_settings + env configuration.
 //
 // RAILS (deposit): Binance Pay (primary, read-only API key) and BEP20
-// USDT (fallback, public BSC chain). A failed verify never auto-rejects:
-// the deposit stays pending and the failure lands in payment_attempts
-// for admin review — money is never silently dropped. A TxHash / Order
-// ID can only ever credit once (code check + UNIQUE index on
-// deposits.txid).
+// USDT (fallback, public BSC chain). A failed verify never auto-rejects
+// by itself: the deposit stays pending and the failure lands in
+// payment_attempts for admin review — money is never silently dropped.
+// The one exception is the fake-submission gate (v128.47, Siam's
+// request): when verification DEFINITIVELY fails (payment not found /
+// wrong recipient / wrong amount), the deposit route removes the
+// submission so fakes never reach the admin panel. When verification
+// cannot run (geo-blocked, API error, not configured), the submission
+// still reaches the admin for manual review. A TxHash / Order ID can
+// only ever credit once (code check + UNIQUE index on deposits.txid).
 //
 // WITHDRAWAL: after the normal request (amount deducted, row pending),
 // tryAutoWithdraw runs the checks (limits, confirmed address, hot
@@ -298,15 +303,22 @@ function isTxRefUsed(txRef, db) {
 // { auto:false, reason } when it stays pending for manual review.
 // Reasons: auto-off | rail-off | showcase | not-configured | duplicate |
 // bad-format | not-found | lookup-failed | failed | no-usdt-transfer |
-// wrong-recipient | wrong-amount | api-error | geo-blocked.
-async function tryAutoDeposit({ userId, depositId, method, txRef, amountCents, db }) {
+// wrong-recipient | wrong-amount | api-error | geo-blocked |
+// verified-manual (v128.47: payment verified real, but crediting is
+// manual — below-minimum deposits).
+// opts.verifyOnly: verify the payment but never credit (below-minimum
+// manual-review flow). opts.forceVerify: run verification even when
+// the auto-deposit toggle/rail is off (fake-submission gate).
+async function tryAutoDeposit({ userId, depositId, method, txRef, amountCents, db, verifyOnly, forceVerify }) {
   const udb = db || getDb();
   const u = udb.prepare('SELECT is_showcase FROM users WHERE id=?').get(userId);
   if (u && u.is_showcase === 1) return { auto: false, reason: 'showcase' };
   const cfg = getAutoSettings();
-  if (!cfg.autoDeposit) return { auto: false, reason: 'auto-off' };
-  if (method === 'bep20' && !cfg.bep20Rail) return { auto: false, reason: 'rail-off' };
-  if (method === 'binance_pay' && !cfg.binancePayRail) return { auto: false, reason: 'rail-off' };
+  if (!forceVerify) {
+    if (!cfg.autoDeposit) return { auto: false, reason: 'auto-off' };
+    if (method === 'bep20' && !cfg.bep20Rail) return { auto: false, reason: 'rail-off' };
+    if (method === 'binance_pay' && !cfg.binancePayRail) return { auto: false, reason: 'rail-off' };
+  }
   if (isTxRefUsed(txRef, udb)) {
     // The row we just created IS this txRef — only treat it as a
     // duplicate when another deposit already carries it.
@@ -325,6 +337,13 @@ async function tryAutoDeposit({ userId, depositId, method, txRef, amountCents, d
   if (!result.ok) {
     recordPaymentAttempt({ userId, method, txRef, reason: result.reason, expectedAmountCents: amountCents, detail: result.detail });
     return { auto: false, reason: result.reason, detail: result.detail };
+  }
+  if (verifyOnly) {
+    // Payment is real but crediting stays manual (below-minimum).
+    try {
+      udb.prepare('UPDATE deposits SET verified_detail=? WHERE id=?').run(JSON.stringify({ method, verified: result, at: Math.floor(Date.now() / 1000), manual: true }), depositId);
+    } catch (_) {}
+    return { auto: false, reason: 'verified-manual' };
   }
   // Verified: credit Main Balance via the same path as a manual approval
   // (referral 4% on first deposit, notifications, ledger). approved_by 0
