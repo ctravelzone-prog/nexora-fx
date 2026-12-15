@@ -355,15 +355,15 @@ async function tryAutoDeposit({ userId, depositId, method, txRef, amountCents, d
   return { auto: true };
 }
 
-// Below-minimum auto-approve sweep (v128.48, Siam's request): a user
-// who mistakenly deposited below the minimum (e.g. $20) has that
-// verified deposit held pending. When their total put in — approved
-// deposits / total_deposited, plus the held verified below-minimum
-// deposits — reaches the $100 activation amount, the held deposits
-// approve automatically (balance added, account activated). E.g.
-// $20 held + later $80 verified = $100 → both approve. Only VERIFIED
-// held deposits sweep; unverifiable ones stay for manual review.
-// Activation stays $100 regardless of the minimum-deposit setting.
+// Below-minimum auto-approve sweep (v128.48, threshold corrected
+// v128.49 per Siam): a user who mistakenly deposited below the
+// minimum (e.g. $20) has that verified deposit held pending. When
+// their deposits together — approved deposits / total_deposited,
+// plus the held verified below-minimum deposits — reach the MINIMUM
+// DEPOSIT set at that time, the held deposits approve automatically
+// (balance added). E.g. minimum $50: $20 + $30 held = $50 → both
+// approve. Account activation is separate: total deposits $100.
+// Only VERIFIED held deposits sweep; unverifiable stay manual.
 function sweepBelowMinimumDeposits(db, userId) {
   const udb = db || getDb();
   const u = udb.prepare('SELECT is_showcase FROM users WHERE id=?').get(userId);
@@ -377,8 +377,7 @@ function sweepBelowMinimumDeposits(db, userId) {
   const bal = udb.prepare('SELECT total_deposited_cents FROM balances WHERE user_id=?').get(userId);
   const putIn = Math.max(approvedDep, (bal && bal.total_deposited_cents) || 0);
   const pendingSum = pending.reduce((s, d) => s + d.amount_cents, 0);
-  const { ACTIVATION_DEPOSIT_CENTS } = require('./welcomeBonus');
-  if (putIn + pendingSum < ACTIVATION_DEPOSIT_CENTS) return { approved: 0, ids: [] };
+  if (putIn + pendingSum < minDepositCents) return { approved: 0, ids: [] };
   const ids = [];
   for (const d of pending) {
     applyDeposit(userId, d.id, d.amount_cents, 0);
