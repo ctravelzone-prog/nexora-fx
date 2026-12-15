@@ -28,10 +28,13 @@ router.post('/', authImpersonation, async (req,res)=>{
     if (apiMethod === 'bep20' && !/^0x[0-9a-fA-F]{64}$/.test(ref)) return res.status(400).json({error:'Invalid transaction hash'});
     const amountCents=Math.round(parseFloat(amount)*100);
     if(isNaN(amountCents)||amountCents<=0) return res.status(400).json({error:'Invalid amount'});
-    // Minimum deposit (Money Settings, v128.24, default $50): below the
-    // minimum the deposit is rejected before any row is created.
+    // Minimum deposit (Money Settings, v128.24). Below the minimum the
+    // submission is still recorded (v128.46, Siam's request): the row
+    // reaches the admin panel marked below-minimum so he can see who
+    // sent a short deposit, but it is NEVER auto-credited — he adds
+    // the balance by hand (Approve, or Add Balance correction).
     const minDepositCents=parseInt(getSetting('min_deposit_cents','5000')||'5000',10);
-    if(amountCents<minDepositCents) return res.status(400).json({error:`Minimum deposit is $${(minDepositCents/100).toFixed(2)}`});
+    const belowMinimum=amountCents<minDepositCents;
     const db=getDb();
     // Global switch (Money Settings) + per-user block (User Access Controls).
     if(getSetting('deposit_enabled','1')==='0') return res.status(403).json({error:'Deposits are currently disabled'});
@@ -43,16 +46,18 @@ router.post('/', authImpersonation, async (req,res)=>{
     // Pending row in History right away (same pattern as withdraws): the user
     // sees 'Deposit — Pending' until the admin approves or rejects it.
     db.prepare('INSERT INTO transactions (user_id,type,amount_cents,fee_cents,net_cents,direction,status,reference,reason,formula) VALUES (?,?,?,0,?,?,?,?,?,?)')
-      .run(req.userId,'deposit',amountCents,amountCents,'in','pending',`DEP-${depId}`,'Deposit submitted — awaiting approval',`Main += $${(amountCents/100).toFixed(2)} (on approval)`);
+      .run(req.userId,'deposit',amountCents,amountCents,'in','pending',`DEP-${depId}`,belowMinimum?'Deposit submitted — below minimum, awaiting admin review':'Deposit submitted — awaiting approval',`Main += $${(amountCents/100).toFixed(2)} (on approval)`);
     getMainDb().prepare('INSERT INTO admin_notifications (type,title,message,reference_id,reference_type,destination_pane) VALUES (?,?,?,?,?,?)')
-      .run('deposit',`Deposit request — $${(amountCents/100).toFixed(2)}`,(()=>{const u=db.prepare('SELECT full_name,username FROM users WHERE id=?').get(req.userId);return u?`${u.full_name} (@${u.username}) · TxID: ${ref}`:`TxID: ${ref}`;})(),depId,req.isShowcase?'showcase_deposit':'deposit','deposits');
+      .run('deposit',`Deposit request — $${(amountCents/100).toFixed(2)}${belowMinimum?' (BELOW MINIMUM)':''}`,(()=>{const u=db.prepare('SELECT full_name,username FROM users WHERE id=?').get(req.userId);return u?`${u.full_name} (@${u.username}) · TxID: ${ref}`:`TxID: ${ref}`;})(),depId,req.isShowcase?'showcase_deposit':'deposit','deposits');
     // Auto deposit (v122): verify + credit immediately when the master
     // toggle and this rail are ON and the config is set. Anything else
     // (OFF, unconfigured, verify failed) leaves the deposit pending for
     // manual review — the failure is recorded in payment_attempts.
     let auto = null;
     try {
-      auto = await tryAutoDeposit({ userId: req.userId, depositId: depId, method: apiMethod, txRef: ref, amountCents, db });
+      // Below-minimum deposits are manual-review only (v128.46).
+      auto = belowMinimum ? { auto:false, reason:'below-minimum' }
+        : await tryAutoDeposit({ userId: req.userId, depositId: depId, method: apiMethod, txRef: ref, amountCents, db });
     } catch (e) {
       console.error('[deposit] auto verify threw:', e?.message || e);
       auto = { auto: false, reason: 'api-error' };
@@ -60,7 +65,9 @@ router.post('/', authImpersonation, async (req,res)=>{
     if (auto && auto.auto) {
       return res.json({success:true,auto_approved:true,message:'Deposit verified and credited to your Main Balance.',id:depId});
     }
-    const why = auto && auto.reason === 'geo-blocked'
+    const why = belowMinimum
+      ? `Deposit submitted. It is below the minimum deposit of $${(minDepositCents/100).toFixed(2)}, so our team will review it manually.`
+      : auto && auto.reason === 'geo-blocked'
       ? 'Binance Pay check is blocked from this server — your deposit is pending for admin review. You can also pay with BEP20 USDT.'
       : 'Deposit submitted. Awaiting approval.';
     res.json({success:true,auto_approved:false,message:why,id:depId});

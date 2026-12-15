@@ -17,7 +17,7 @@ const { authAdmin } = require('../../middleware/auth');
 const { applyDeposit } = require('../../services/moneyService');
 const { processWithdrawal } = require('../../services/withdrawService');
 const { tryAutoWithdraw, confirmAddress, getAutoSettings } = require('../../services/autoPayments');
-const { markAdminNotifRead } = require('../../services/moneyHelpers');
+const { markAdminNotifRead, getSetting } = require('../../services/moneyHelpers');
 
 // GET /deposits — all deposit requests with user name/username, newest
 // first. Real deposits (main DB) MERGED with showcase deposits
@@ -34,6 +34,10 @@ router.get('/deposits', authAdmin, (req,res)=>{
   sq+=` ORDER BY d.created_at DESC`;
   const scRows=getShowcaseDb().prepare(sq).all();
   const merged=[...rows,...scRows].sort((a,b)=>b.created_at-a.created_at);
+  // Flag below-minimum submissions (v128.46) so the admin UI can badge
+  // them — they are manual-review only, never auto-credited.
+  const minDepositCents=parseInt(getSetting('min_deposit_cents','5000')||'5000',10);
+  for(const d of merged) d.below_minimum=d.amount_cents<minDepositCents?1:0;
   res.json(merged.slice(off, off+lim));
 });
 
