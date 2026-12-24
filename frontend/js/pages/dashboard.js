@@ -30,8 +30,8 @@ Pages.dashboard=async function(){
     try{var campRes=await api.getActiveCampaign();campaign=campRes&&campRes.campaign?campRes.campaign:null;}catch(e){campaign=null;}
     // Trader Cut notices (v128.28): the 72-hour banned-trader notices
     // for this user. Empty when none are active.
-    var cutNotices=[];
-    try{var cutRes=await api.getCutNotices();cutNotices=cutRes&&cutRes.notices?cutRes.notices:[];}catch(e){cutNotices=[];}
+    var cutNotices=[],userNotices=[];
+    try{var cutRes=await api.getCutNotices();cutNotices=cutRes&&cutRes.notices?cutRes.notices:[];userNotices=cutRes&&cutRes.user_notices?cutRes.user_notices:[];}catch(e){cutNotices=[];userNotices=[];}
     App.state.user=me.user;App.state.balance=me.balance;
     var b=me.balance,u=me.user;
     // Total Value is Main + Copy + Profit (all integer cents).
@@ -42,7 +42,7 @@ Pages.dashboard=async function(){
     var mPct=total>0?Math.round(b.main_cents/total*100):0;
     var cPct=total>0?Math.round(b.copy_cents/total*100):0;
     Components.layout(
-      Pages._db(b,u,dailyPnl,total,mPct,cPct,copies,kycEnabled&&u.kyc_status!=='approved',pending,campaign,cutNotices),
+      Pages._db(b,u,dailyPnl,total,mPct,cPct,copies,kycEnabled&&u.kyc_status!=='approved',pending,campaign,cutNotices,userNotices),
       'Dashboard','Here is your account overview for today.'
     );
     // Load the chart after render, so its container exists first.

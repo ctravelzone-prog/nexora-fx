@@ -358,7 +358,11 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
   const planByTrader = planRatesByTrader(yr, mo);
   const users = db.prepare('SELECT id, showcase_copy_cents, profit_target_bp FROM users WHERE is_showcase=1 AND showcase_copy_cents>0').all();
   let cnt = 0, tot = 0, pending = 0, nextPartMin = null, allDone = true;
-  const hasLog = db.prepare('SELECT id FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=? AND day_number=?');
+  // Farm guard (v128.50): one Daily PnL credit per user+trader+day.
+  // Stopping and restarting a copy creates a new copy_id — keying
+  // idempotency on copy_id alone let a user re-credit the same day's
+  // PnL every restart (emon farm, 23-24 Dec 2026).
+  const hasLog = db.prepare('SELECT id FROM daily_pnl_log WHERE user_id=? AND trader_id=? AND cycle_year=? AND cycle_month=? AND day_number=?');
   const paidSoFar = db.prepare('SELECT COALESCE(SUM(amount_cents),0) AS t FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=?');
   const insLog = db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents) VALUES (?,?,?,?,?,?,?,?)');
   const updUser = db.prepare('UPDATE users SET showcase_profit_cents=showcase_profit_cents+? WHERE id=?');
@@ -372,7 +376,7 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
     const times = partTimes(`${u.id}:${yr}:${mo}:${day}:showcase`, payable.length);
     let userDone = true;
     payable.forEach((c, i) => {
-      if (hasLog.get(c.id, yr, mo, day)) return; // part already landed
+      if (hasLog.get(u.id, c.trader_id, yr, mo, day)) return; // part already landed
       if (!force && nowMin < times[i]) { pending++; userDone = false; if (nextPartMin === null || times[i] < nextPartMin) nextPartMin = times[i]; return; }
       const rateBp = planRates.get(c.trader_id);
       const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
@@ -410,10 +414,10 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
 // copies that start after today (they earn from their start day).
 function traderDayDone(traderId, yr, mo, day) {
   for (const db of [getMainDb(), getShowcaseDb()]) {
-    const copies = db.prepare("SELECT id, cycle_start_date FROM copies WHERE trader_id=? AND status='active'").all(traderId);
+    const copies = db.prepare("SELECT id, user_id, cycle_start_date FROM copies WHERE trader_id=? AND status='active'").all(traderId);
     for (const c of copies) {
       if (copyStartDay(c, yr, mo) > day) continue;
-      const has = db.prepare('SELECT id FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=? AND day_number=?').get(c.id, yr, mo, day);
+      const has = db.prepare('SELECT id FROM daily_pnl_log WHERE user_id=? AND trader_id=? AND cycle_year=? AND cycle_month=? AND day_number=?').get(c.user_id, traderId, yr, mo, day);
       if (!has) return false;
     }
   }
@@ -449,7 +453,7 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
     q += ' ORDER BY c.id';
     const copies = db.prepare(q).all(...p);
     let cnt = 0, tot = 0, pending = 0, nextPartMin = null;
-    const hasLog = db.prepare('SELECT id FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=? AND day_number=?');
+    const hasLog = db.prepare('SELECT id FROM daily_pnl_log WHERE user_id=? AND trader_id=? AND cycle_year=? AND cycle_month=? AND day_number=?'); // farm guard v128.50
     const paidSoFar = db.prepare('SELECT COALESCE(SUM(amount_cents),0) AS t FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=?');
     const insN = db.prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)");
     const byUser = new Map();
@@ -464,7 +468,7 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
       if (!payable.length) continue;
       const times = partTimes(`${uid}:${yr}:${mo}:${day}`, payable.length);
       payable.forEach((copy, i) => {
-        if (hasLog.get(copy.id, yr, mo, day)) return; // already paid — idempotent
+        if (hasLog.get(copy.user_id, copy.trader_id, yr, mo, day)) return; // already paid today for this trader — idempotent even after stop/start
         if (!force && nowMin < times[i]) { pending++; if (nextPartMin === null || times[i] < nextPartMin) nextPartMin = times[i]; return; }
         const rateBp = planRates.get(copy.trader_id);
         const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
@@ -517,7 +521,7 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
         }
       }
     } else {
-      const leftQ = "SELECT COUNT(*) AS n FROM copies c JOIN users u ON c.user_id=u.id WHERE c.status='active' AND u.is_showcase=0 AND c.user_id=? AND NOT EXISTS (SELECT 1 FROM daily_pnl_log d WHERE d.copy_id=c.id AND d.cycle_year=? AND d.cycle_month=? AND d.day_number=?)";
+      const leftQ = "SELECT COUNT(*) AS n FROM copies c JOIN users u ON c.user_id=u.id WHERE c.status='active' AND u.is_showcase=0 AND c.user_id=? AND NOT EXISTS (SELECT 1 FROM daily_pnl_log d WHERE d.user_id=c.user_id AND d.trader_id=c.trader_id AND d.cycle_year=? AND d.cycle_month=? AND d.day_number=?)";
       allApplied = db.prepare(leftQ).get(targetUserId, yr, mo, day).n === 0;
     }
     let dayTotalApplied = null;
