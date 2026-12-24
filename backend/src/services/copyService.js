@@ -55,8 +55,9 @@ function startCopy(userId, traderId, amountCents) {
       db.prepare('UPDATE copies SET amount_cents=amount_cents+?,updated_at=unixepoch() WHERE id=?').run(amountCents, ex.id);
       copyId = ex.id;
     } else {
+      const dhakaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       copyId = db.prepare('INSERT INTO copies (user_id,trader_id,amount_cents,cycle_start_date,cycle_day) VALUES (?,?,?,?,0)')
-        .run(userId, traderId, amountCents, new Date().toISOString().split('T')[0]).lastInsertRowid;
+        .run(userId, traderId, amountCents, dhakaDate).lastInsertRowid;
       db.prepare('UPDATE traders SET followers=followers+1 WHERE id=?').run(traderId);
     }
     if (sc) {

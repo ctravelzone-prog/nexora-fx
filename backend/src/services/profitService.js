@@ -246,6 +246,26 @@ function copyStartDay(copy, year, month) {
   return count > CYCLE_DAYS ? CYCLE_DAYS + 1 : count;
 }
 
+// Rotation guard (v128.51): a copy started TODAY earns from the NEXT
+// cycle day, never today. Without this, the same money could rotate
+// through many traders in one day, collecting each trader's Daily
+// PnL (emon, 23-24 Dec 2026: $160 through 10 traders = ~4%/day).
+// Copies created before the cycle earn from Day 1; weekend copies
+// earn from Monday.
+function copyEarnsOn(copy, year, month, day) {
+  if (!copy.cycle_start_date) return true;
+  const start = cycleStartDate(year, month);
+  if (start && copy.cycle_start_date < start) return true;
+  const sd = copyStartDay(copy, year, month);
+  if (sd < day) return true;
+  if (sd === day) {
+    const [cy, cm, cd] = copy.cycle_start_date.split('-').map(Number);
+    const wd = new Date(Date.UTC(cy, cm - 1, cd)).getUTCDay();
+    if (wd === 0 || wd === 6) return true; // created on the weekend
+  }
+  return false;
+}
+
 // After an admin edits one trader's one day rate: writes the edited
 // rate, then re-spreads that trader's remaining unapplied days (except
 // Day 22) proportionally so the trader's month total is unchanged
@@ -356,7 +376,7 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
   const globalTarget = getTargetBp();
   const planRates = new Map(getMainDb().prepare('SELECT trader_id, rate_bp FROM trader_profit_schedule WHERE cycle_year=? AND cycle_month=? AND day_number=?').all(yr, mo, day).map(r => [r.trader_id, r.rate_bp]));
   const planByTrader = planRatesByTrader(yr, mo);
-  const users = db.prepare('SELECT id, showcase_copy_cents, profit_target_bp FROM users WHERE is_showcase=1 AND showcase_copy_cents>0').all();
+  const users = db.prepare('SELECT id, showcase_main_cents, showcase_copy_cents, profit_target_bp FROM users WHERE is_showcase=1 AND showcase_copy_cents>0').all();
   let cnt = 0, tot = 0, pending = 0, nextPartMin = null, allDone = true;
   // Farm guard (v128.50): one Daily PnL credit per user+trader+day.
   // Stopping and restarting a copy creates a new copy_id — keying
@@ -364,20 +384,29 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
   // PnL every restart (emon farm, 23-24 Dec 2026).
   const hasLog = db.prepare('SELECT id FROM daily_pnl_log WHERE user_id=? AND trader_id=? AND cycle_year=? AND cycle_month=? AND day_number=?');
   const paidSoFar = db.prepare('SELECT COALESCE(SUM(amount_cents),0) AS t FROM daily_pnl_log WHERE copy_id=? AND cycle_year=? AND cycle_month=?');
-  const insLog = db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents) VALUES (?,?,?,?,?,?,?,?)');
+  const insLog = db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents,base_cents) VALUES (?,?,?,?,?,?,?,?,?)');
+  const baseSum = db.prepare('SELECT COALESCE(SUM(base_cents),0) AS t FROM daily_pnl_log WHERE user_id=? AND cycle_year=? AND cycle_month=? AND day_number=?');
   const updUser = db.prepare('UPDATE users SET showcase_profit_cents=showcase_profit_cents+? WHERE id=?');
   const updCopy = db.prepare('UPDATE copies SET profit_cents=profit_cents+?,daily_pnl_cents=?,cycle_day=cycle_day+1,updated_at=unixepoch() WHERE id=?');
   const insN = db.prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)");
   for (const u of users) {
     const userTarget = (u.profit_target_bp !== null && u.profit_target_bp !== undefined) ? u.profit_target_bp : globalTarget;
     const copies = db.prepare("SELECT c.id, c.trader_id, c.amount_cents, c.cycle_start_date, t.name AS trader_name FROM copies c LEFT JOIN traders t ON c.trader_id=t.id WHERE c.user_id=? AND c.status='active' ORDER BY c.id").all(u.id);
-    const payable = copies.filter(c => planRates.has(c.trader_id) && copyStartDay(c, yr, mo) <= day);
+    const payable = copies.filter(c => planRates.has(c.trader_id) && copyEarnsOn(c, yr, mo, day));
     if (!payable.length) continue;
     const times = partTimes(`${u.id}:${yr}:${mo}:${day}:showcase`, payable.length);
     let userDone = true;
     payable.forEach((c, i) => {
       if (hasLog.get(u.id, c.trader_id, yr, mo, day)) return; // part already landed
       if (!force && nowMin < times[i]) { pending++; userDone = false; if (nextPartMin === null || times[i] < nextPartMin) nextPartMin = times[i]; return; }
+      // Capital cap (v128.51): today's credited copy base across all
+      // traders can never exceed the user's capital (Main + Copy).
+      // Rotating the same money through traders hits this cap.
+      const capital = (u.showcase_main_cents || 0) + (u.showcase_copy_cents || 0);
+      if (baseSum.get(u.id, yr, mo, day).t + c.amount_cents > capital) {
+        insLog.run(c.id, u.id, c.trader_id, yr, mo, day, 0, 0, c.amount_cents);
+        return;
+      }
       const rateBp = planRates.get(c.trader_id);
       const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
       let share;
@@ -394,7 +423,7 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
         share = Math.round(c.amount_cents * rateEff / 10000);
       }
       const rateBpCopy = c.amount_cents > 0 ? Math.round(share * 10000 / c.amount_cents) : 0;
-      insLog.run(c.id, u.id, c.trader_id, yr, mo, day, rateBpCopy, share);
+      insLog.run(c.id, u.id, c.trader_id, yr, mo, day, rateBpCopy, share, c.amount_cents);
       updCopy.run(share, share, c.id);
       updUser.run(share, u.id);
       if (share !== 0) {
@@ -416,7 +445,7 @@ function traderDayDone(traderId, yr, mo, day) {
   for (const db of [getMainDb(), getShowcaseDb()]) {
     const copies = db.prepare("SELECT id, user_id, cycle_start_date FROM copies WHERE trader_id=? AND status='active'").all(traderId);
     for (const c of copies) {
-      if (copyStartDay(c, yr, mo) > day) continue;
+      if (!copyEarnsOn(c, yr, mo, day)) continue;
       const has = db.prepare('SELECT id FROM daily_pnl_log WHERE user_id=? AND trader_id=? AND cycle_year=? AND cycle_month=? AND day_number=?').get(c.user_id, traderId, yr, mo, day);
       if (!has) return false;
     }
@@ -464,12 +493,21 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
     for (const [uid, userCopies] of byUser) {
       const first = userCopies[0];
       const userTarget = (first.profit_target_bp !== null && first.profit_target_bp !== undefined) ? first.profit_target_bp : globalTarget;
-      const payable = userCopies.filter(c => planRates.has(c.trader_id) && copyStartDay(c, yr, mo) <= day);
+      const payable = userCopies.filter(c => planRates.has(c.trader_id) && copyEarnsOn(c, yr, mo, day));
       if (!payable.length) continue;
       const times = partTimes(`${uid}:${yr}:${mo}:${day}`, payable.length);
       payable.forEach((copy, i) => {
         if (hasLog.get(copy.user_id, copy.trader_id, yr, mo, day)) return; // already paid today for this trader — idempotent even after stop/start
         if (!force && nowMin < times[i]) { pending++; if (nextPartMin === null || times[i] < nextPartMin) nextPartMin = times[i]; return; }
+        // Capital cap (v128.51): see showcase path.
+        const balRow = db.prepare('SELECT main_cents, copy_cents FROM balances WHERE user_id=?').get(copy.user_id);
+        const capital = balRow ? (balRow.main_cents || 0) + (balRow.copy_cents || 0) : 0;
+        const baseToday = db.prepare('SELECT COALESCE(SUM(base_cents),0) AS t FROM daily_pnl_log WHERE user_id=? AND cycle_year=? AND cycle_month=? AND day_number=?').get(copy.user_id, yr, mo, day).t;
+        if (baseToday + copy.amount_cents > capital) {
+          db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents,base_cents) VALUES (?,?,?,?,?,?,?,?,?)')
+            .run(copy.id, copy.user_id, copy.trader_id, yr, mo, day, 0, 0, copy.amount_cents);
+          return;
+        }
         const rateBp = planRates.get(copy.trader_id);
         const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
         let ac;
@@ -483,8 +521,8 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
           ac = Math.round(copy.amount_cents * rateEff / 10000);
         }
         const rateBpCopy = copy.amount_cents > 0 ? Math.round(ac * 10000 / copy.amount_cents) : 0;
-        db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents) VALUES (?,?,?,?,?,?,?,?)')
-          .run(copy.id, copy.user_id, copy.trader_id, yr, mo, day, rateBpCopy, ac);
+        db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents,base_cents) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(copy.id, copy.user_id, copy.trader_id, yr, mo, day, rateBpCopy, ac, copy.amount_cents);
         db.prepare('UPDATE copies SET profit_cents=profit_cents+?,daily_pnl_cents=?,cycle_day=cycle_day+1,updated_at=unixepoch() WHERE id=?')
           .run(ac, ac, copy.id);
         db.prepare('UPDATE balances SET profit_cents=profit_cents+?,updated_at=unixepoch() WHERE user_id=?').run(ac, copy.user_id);
