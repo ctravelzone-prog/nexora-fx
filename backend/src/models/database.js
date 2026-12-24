@@ -49,6 +49,7 @@ function applyMigrations(handle) {
     // KYC form builder (v117): form_data holds the submitted values of
     // the admin-configured (dynamic) fields as JSON; field_options holds a
     // select field's options as JSON [{value,label}].
+    try{const cols=handle.prepare("PRAGMA table_info(copies)").all();if(cols.length&&!cols.some(c=>c.name==='pnl_base_cents')){handle.exec('ALTER TABLE copies ADD COLUMN pnl_base_cents INTEGER');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(daily_pnl_log)").all();if(cols.length&&!cols.some(c=>c.name==='base_cents')){handle.exec('ALTER TABLE daily_pnl_log ADD COLUMN base_cents INTEGER');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(kyc_submissions)").all();if(!cols.some(c=>c.name==='form_data')){handle.exec('ALTER TABLE kyc_submissions ADD COLUMN form_data TEXT');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(kyc_form_fields)").all();if(!cols.some(c=>c.name==='field_options')){handle.exec('ALTER TABLE kyc_form_fields ADD COLUMN field_options TEXT');}}catch(_){}
