@@ -73,6 +73,19 @@ function applyDeposit(userId, depositId, amountCents, approverId) {
     // The user must see this on their dashboard bell right away.
     db.prepare('INSERT INTO notifications (user_id,title,message,type) VALUES (?,?,?,?)')
       .run(userId, 'Deposit approved', `Your deposit of $${H.fmtC(amountCents)} has been approved and added to your Main Balance.`, 'success');
+    // Deposit-conditioned notice (v128.57): reaching the required total
+    // deposited removes the pinned notice and lifts the withdraw block.
+    try {
+      const bal = db.prepare('SELECT total_deposited_cents FROM balances WHERE user_id=?').get(userId);
+      const done = getMainDb().prepare('SELECT id FROM user_notices WHERE user_id=? AND min_deposit_cents IS NOT NULL AND min_deposit_cents<=?')
+        .all(userId, bal ? bal.total_deposited_cents : 0);
+      if (done.length) {
+        for (const n of done) getMainDb().prepare('DELETE FROM user_notices WHERE id=?').run(n.id);
+        try { db.prepare("DELETE FROM user_blocks WHERE user_id=? AND kind='withdraw'").run(userId); } catch (_) {}
+        db.prepare('INSERT INTO notifications (user_id,title,message,type) VALUES (?,?,?,?)')
+          .run(userId, 'Account Reactivated - Nexora FX', 'Your required deposit has been completed. The restriction notice has been removed and withdrawals are now enabled on your account.', 'success');
+      }
+    } catch (_) {}
   })();
 }
 

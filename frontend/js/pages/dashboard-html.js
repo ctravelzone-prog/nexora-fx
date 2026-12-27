@@ -81,8 +81,8 @@ Pages._userNoticeBanner=function(notices){
     var until=n.expires_at?new Date(n.expires_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
     return '<div style="border-radius:16px;background:#FEF2F2;border:2px solid #FCA5A5;padding:18px 20px;margin-bottom:16px">'
       +'<div style="font-weight:800;font-size:16px;color:#991B1B">\u26a0\ufe0f '+esc(n.title)+'</div>'
-      +'<p style="margin:10px 0 0;font-size:13px;line-height:1.6;color:#7F1D1D;white-space:pre-line">'+esc(n.message)+'</p>'
-      +(until?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays pinned on your dashboard until '+until+'.</p>':'')
+      +'<p style="margin:10px 0 0;font-size:13px;line-height:1.6;color:#7F1D1D;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:#991B1B">$1</strong>')+'</p>'
+      +(n.min_deposit_cents?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays pinned on your dashboard until the required deposit is completed.</p>':(until?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays pinned on your dashboard until '+until+'.</p>':''))
       +'</div>';
   }).join('');
 };

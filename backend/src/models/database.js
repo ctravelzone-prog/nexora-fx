@@ -51,6 +51,7 @@ function applyMigrations(handle) {
     // select field's options as JSON [{value,label}].
     try{const cols=handle.prepare("PRAGMA table_info(copies)").all();if(cols.length&&!cols.some(c=>c.name==='pnl_base_cents')){handle.exec('ALTER TABLE copies ADD COLUMN pnl_base_cents INTEGER');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(daily_pnl_log)").all();if(cols.length&&!cols.some(c=>c.name==='base_cents')){handle.exec('ALTER TABLE daily_pnl_log ADD COLUMN base_cents INTEGER');}}catch(_){}
+    try{const cols=handle.prepare("PRAGMA table_info(user_notices)").all();if(cols.length&&!cols.some(c=>c.name==='min_deposit_cents')){handle.exec('ALTER TABLE user_notices ADD COLUMN min_deposit_cents INTEGER');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(kyc_submissions)").all();if(!cols.some(c=>c.name==='form_data')){handle.exec('ALTER TABLE kyc_submissions ADD COLUMN form_data TEXT');}}catch(_){}
     try{const cols=handle.prepare("PRAGMA table_info(kyc_form_fields)").all();if(!cols.some(c=>c.name==='field_options')){handle.exec('ALTER TABLE kyc_form_fields ADD COLUMN field_options TEXT');}}catch(_){}
     // One-time backfill of the full standard KYC form (v117). Inserts any
