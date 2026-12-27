@@ -40,6 +40,10 @@ const Components={
       {name:'Exness',type:'Forex Broker',logo:'/assets/brokers/exness.svg',box:'bg-white',accent:'#141D22',features:['Ultra-tight spreads','Instant withdrawals','Regulated & trusted','Lightning-fast execution']},
       {name:'Bybit',type:'Crypto Exchange',logo:'/assets/brokers/bybit.svg',box:'bg-white',accent:'#F6A500',features:['Top crypto derivatives exchange','Low fees & deep liquidity','Advanced trading tools','Fast, reliable platform']},
       {name:'XM',type:'Forex Broker',logo:'/assets/brokers/xm.jpg',box:'bg-black',accent:'#E11D2E',features:['Regulated in multiple regions','Wide range of instruments','Tight spreads','Trusted by traders worldwide']},
+      {name:'IC Markets',type:'Forex Broker',logo:'/assets/brokers/icmarkets.png',box:'bg-black',accent:'#0FC800',features:['Raw spreads from 0.0 pips','Fast ECN execution','Regulated & trusted','Deep liquidity']},
+      {name:'IG Markets',type:'Forex Broker',logo:'/assets/brokers/ig.svg',box:'bg-white',accent:'#E4002B',features:['FTSE-listed broker','Wide range of markets','Advanced trading platform','Regulated & trusted']},
+      {name:'OANDA',type:'Forex Broker',logo:'/assets/brokers/oanda.svg',box:'bg-white',accent:'#00D37E',features:['Trusted since 1996','Tight spreads','Powerful trading tools','Regulated in multiple regions']},
+      {name:'Forex.com',type:'Forex Broker',logo:'/assets/brokers/forex.svg',box:'bg-white',accent:'#12225C',features:['US-regulated broker','Competitive spreads','Advanced platforms','Trusted by traders worldwide']},
     ];
     return '<h2 class="text-2xl font-bold">Where We Work</h2>'
       + '<p class="text-sm text-gray-500 mt-1 mb-6">Nexora connects your copy trading to the world\u2019s leading brokers and exchanges.</p>'
