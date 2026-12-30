@@ -542,8 +542,8 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
         db.prepare('UPDATE balances SET profit_cents=profit_cents+?,updated_at=unixepoch() WHERE user_id=?').run(ac, copy.user_id);
         db.prepare('INSERT INTO transactions (user_id,type,amount_cents,fee_cents,net_cents,direction,status,reason,formula) VALUES (?,?,?,0,?,?,?,?,?)')
           .run(copy.user_id, 'daily_pnl', Math.abs(ac), Math.abs(ac), ac >= 0 ? 'in' : 'out', 'completed',
-            `Daily PnL — Day ${day} of 22`,
-            `Profit ${ac >= 0 ? '+=' : '-='} ${Math.abs(rateBpCopy) / 100}% x $${H.fmtC(copy.amount_cents)} = $${H.fmtC(Math.abs(ac))}${ac < 0 ? ' (loss)' : ''}`);
+            'Daily PnL',
+            `Profit ${ac >= 0 ? '+=' : '-='} $${H.fmtC(Math.abs(ac))}${ac < 0 ? ' (loss)' : ''}`);
         if (ac !== 0) {
           if (ac >= 0) insN.run(copy.user_id, `${copy.trader_name} made $${H.fmtC(ac)} profit today`, `Added to your Profit Balance. Keep growing with Nexora FX.`, 'success', '/dashboard');
           else insN.run(copy.user_id, `${copy.trader_name} lost $${H.fmtC(Math.abs(ac))} today`, `Deducted from your Profit Balance.`, 'warning', '/dashboard');
