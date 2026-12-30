@@ -58,6 +58,13 @@ Pages._loadTvChart = function() {
     support_host: 'https://www.tradingview.com'
   });
   container.appendChild(script);
+  // Nexora badge over the TradingView logo (bottom-left), same as Prime FX.
+  holder.style.position = 'relative';
+  var badge = document.createElement('div');
+  badge.style.cssText = 'position:absolute;left:62px;bottom:34px;width:46px;height:46px;border-radius:50%;background:#07090A;border:1px solid rgba(255,106,0,.4);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:5;cursor:default';
+  badge.onclick = function(e) { e.stopPropagation(); };
+  badge.innerHTML = '<img src="/assets/logo-nx-mark-transparent.png" alt="Nexora FX" style="width:30px;height:30px;object-fit:contain;pointer-events:none">';
+  holder.appendChild(badge);
   // Fallback: no TradingView iframe in 8s -> show the notice, never a fake chart.
   setTimeout(function() {
     var fb = document.getElementById('nx-chart-fallback');
