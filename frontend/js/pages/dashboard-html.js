@@ -79,11 +79,29 @@ Pages._userNoticeBanner=function(notices){
   var esc=function(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
   return notices.map(function(n){
     var until=n.expires_at?new Date(n.expires_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-    return '<div style="border-radius:16px;background:#FEF2F2;border:2px solid #FCA5A5;padding:18px 20px;margin-bottom:16px">'
-      +'<div style="font-weight:800;font-size:16px;color:#991B1B">\u26a0\ufe0f '+esc(n.title)+'</div>'
-      +'<p style="margin:10px 0 0;font-size:13px;line-height:1.6;color:#7F1D1D;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:#991B1B">$1</strong>')+'</p>'
-      +(n.min_deposit_cents?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays pinned on your dashboard until the required deposit is completed.</p>':(until?'<p style="margin:8px 0 0;font-size:11px;color:#9CA3AF">This notice stays pinned on your dashboard until '+until+'.</p>':''))
-      +'</div>';
+    // Tone by meaning (v128.60): corrected/good news = green, warning = red.
+    var t=(n.title||'').toLowerCase();
+    var good=/correct|reactivat(ed|ion complete)|approved|success|welcome|bonus|restored|fixed/.test(t)&&!/required|warning|banned|suspend/.test(t);
+    var c=good?{main:'#16A34A',dark:'#14532D',soft:'#F0FDF4',line:'#BBF7D0',badge:'#DCFCE7',icon:'\u2713'}:{main:'#DC2626',dark:'#7F1D1D',soft:'#FEF2F2',line:'#FECACA',badge:'#FEE2E2',icon:'\u26a0\ufe0f'};
+    return '<div style="position:relative;border-radius:18px;background:#fff;border:1px solid '+c.line+';box-shadow:0 10px 28px rgba(15,23,42,.08);padding:0;margin-bottom:16px;overflow:hidden">'
+      +'<div style="height:5px;background:linear-gradient(90deg,'+c.main+',#FF6A00)"></div>'
+      +'<div style="padding:18px 20px 16px">'
+      +'<div style="display:flex;align-items:center;gap:10px">'
+      +'<img src="/assets/logo-nx-mark-transparent.png" alt="Nexora FX" style="width:34px;height:34px;object-fit:contain">'
+      +'<div style="line-height:1.15"><div style="font-weight:900;font-size:15px;letter-spacing:.02em;color:#111827">NEXORA <span style="color:#FF6A00">FX</span></div>'
+      +'<div style="font-size:10px;font-weight:700;letter-spacing:.14em;color:#9CA3AF">OFFICIAL NOTICE</div></div>'
+      +'<span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;background:'+c.badge+';color:'+c.dark+';font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px">'+c.icon+' '+(good?'CORRECTED':'IMPORTANT')+'</span>'
+      +'</div>'
+      +'<div style="margin-top:14px;padding:14px 16px;border-radius:12px;background:'+c.soft+';border:1px solid '+c.line+'">'
+      +'<div style="font-weight:800;font-size:16px;color:'+c.dark+'">'+esc(n.title)+'</div>'
+      +'<p style="margin:8px 0 0;font-size:13.5px;line-height:1.65;color:#374151;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:'+c.dark+'">$1</strong>')+'</p>'
+      +'</div>'
+      +'<div style="display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px dashed #E5E7EB">'
+      +'<img src="/assets/logo-nx-mark-transparent.png" alt="" style="width:22px;height:22px;object-fit:contain;opacity:.9">'
+      +'<div style="line-height:1.25"><div style="font-size:12.5px;font-weight:800;color:#111827">Nexora FX Team</div>'
+      +'<div style="font-size:11px;color:#9CA3AF;font-style:italic">Trade Smarter, Not Harder.</div></div>'
+      +(n.min_deposit_cents?'<span style="margin-left:auto;font-size:11px;color:#9CA3AF;text-align:right">Pinned until the required<br>deposit is completed</span>':(until?'<span style="margin-left:auto;font-size:11px;color:#9CA3AF;text-align:right">Pinned until<br>'+until+'</span>':''))
+      +'</div></div></div>';
   }).join('');
 };
 Pages._cutNoticeBanner=function(notices){
