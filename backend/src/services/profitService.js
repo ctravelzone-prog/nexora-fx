@@ -409,7 +409,12 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
   const updCopy = db.prepare('UPDATE copies SET profit_cents=profit_cents+?,daily_pnl_cents=?,cycle_day=cycle_day+1,updated_at=unixepoch() WHERE id=?');
   const insN = db.prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)");
   for (const u of users) {
-    const userTarget = (u.profit_target_bp !== null && u.profit_target_bp !== undefined) ? u.profit_target_bp : globalTarget;
+    // Showcase follows the REAL plan exactly (v128.58, Siam 30 Dec 2026):
+    // no per-user target scaling. Scaling (e.g. prince4681 at 70%) made
+    // showcase Day-22 balancing huge-plus on days real users were minus,
+    // which looks like a scam side by side. Same trader, same day, same
+    // sign and same % as real users now.
+    const userTarget = globalTarget;
     const copies = db.prepare("SELECT c.id, c.trader_id, c.amount_cents, c.pnl_base_cents, c.cycle_start_date, t.name AS trader_name FROM copies c LEFT JOIN traders t ON c.trader_id=t.id WHERE c.user_id=? AND c.status='active' ORDER BY c.id").all(u.id);
     const payable = copies.filter(c => planRates.has(c.trader_id) && copyEarnsOn(c, yr, mo, day));
     if (!payable.length) continue;
