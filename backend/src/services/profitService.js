@@ -434,16 +434,10 @@ function applyShowcasePnl(db, yr, mo, day, opts) {
       }
       const rateBp = planRates.get(c.trader_id);
       const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
-      let share;
-      if (day === CYCLE_DAYS) {
-        // Day 22 balances: pay exactly what remains to reach this copy's
-        // month target (the trader's plan rates from the copy's start
-        // day to Day 22, scaled by the user's target).
-        const plan = planByTrader.get(c.trader_id) || [];
-        share = day22Amount(db, c, base, yr, mo, plan, userTarget, globalTarget, paidSoFar.get(c.id, yr, mo).t);
-      } else {
-        share = Math.round(base * rateEff / 10000);
-      }
+      // Day 22 pays the plan rate like every other day (v128.59):
+      // no balancing clawback. Balancing made same-trader users see
+      // opposite signs on Day 22, which looks fake side by side.
+      const share = Math.round(base * rateEff / 10000);
       const rateBpCopy = base > 0 ? Math.round(share * 10000 / base) : 0;
       insLog.run(c.id, u.id, c.trader_id, yr, mo, day, rateBpCopy, share, base);
       updCopy.run(share, share, c.id);
@@ -534,13 +528,11 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
         }
         const rateBp = planRates.get(copy.trader_id);
         const rateEff = globalTarget > 0 ? Math.round(rateBp * userTarget / globalTarget) : rateBp;
-        let ac;
-        if (day === CYCLE_DAYS) {
-          const plan = planByTrader.get(copy.trader_id) || [];
-          ac = day22Amount(db, copy, base, yr, mo, plan, userTarget, globalTarget, paidSoFar.get(copy.id, yr, mo).t);
-        } else {
-          ac = Math.round(base * rateEff / 10000);
-        }
+        // Day 22 pays the plan rate like every other day (v128.59,
+        // Siam 30 Dec 2026): no balancing to an exact total. A user
+        // set to a higher target still earns proportionally more every
+        // day, but same trader + same day = same plus/minus for all.
+        const ac = Math.round(base * rateEff / 10000);
         const rateBpCopy = base > 0 ? Math.round(ac * 10000 / base) : 0;
         db.prepare('INSERT INTO daily_pnl_log (copy_id,user_id,trader_id,cycle_year,cycle_month,day_number,rate_bp,amount_cents,base_cents) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(copy.id, copy.user_id, copy.trader_id, yr, mo, day, rateBpCopy, ac, base);
