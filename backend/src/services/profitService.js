@@ -80,6 +80,18 @@ function formatDayRunTime(row) {
 }
 
 const CYCLE_DAYS = 22;
+// Trading days in a month (Mon-Fri count) — cycle length follows the
+// month: Feb ~20, 31-day months 23. Plan generation uses this.
+function cycleDays(year, month) {
+  let n = 0;
+  const d = new Date(Date.UTC(year, month - 1, 1));
+  while (d.getUTCMonth() === month - 1) {
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return n;
+}
 
 // Splits a total into varied daily rates: random weights scaled to the
 // total, the last rate adjusted so the sum is exact, then shuffled.
@@ -106,23 +118,24 @@ function pickLossPos(total, n) {
 // (-20 to -40 bp, never Day 1 or Day 22), varied positive rates, and
 // Day 22 set to the exact remainder so the plan lands on the target.
 // Pure (no DB) — the caller decides which days to store.
-function buildPlanRates(targetBp) {
+function buildPlanRates(targetBp, totalDays) {
+  const total = totalDays || CYCLE_DAYS;
   const lossCount = Math.random() < 0.5 ? 2 : 3;
-  const posCount = CYCLE_DAYS - lossCount;
+  const posCount = total - lossCount;
   const lossRates = Array.from({length:lossCount},()=>-(20+Math.floor(Math.random()*21)));
   const totalLossBp = lossRates.reduce((a,b)=>a+b,0);
   const totalPosBp = targetBp - totalLossBp;
   const posRates = variedRates(posCount, totalPosBp);
-  const lossPos = pickLossPos(CYCLE_DAYS, lossCount);
+  const lossPos = pickLossPos(total, lossCount);
   const days = [];
   let pi=0, li=0;
-  for(let i=1;i<=CYCLE_DAYS;i++){
+  for(let i=1;i<=total;i++){
     if(lossPos.includes(i)) days.push({day:i,rate:lossRates[li++],isLoss:1});
     else days.push({day:i,rate:posRates[pi++],isLoss:0});
   }
-  const sumWithout22 = days.slice(0,21).reduce((a,r)=>a+r.rate,0);
-  days[21].rate = targetBp - sumWithout22;
-  days[21].isLoss = days[21].rate < 0 ? 1 : 0;
+  const sumWithoutLast = days.slice(0,total-1).reduce((a,r)=>a+r.rate,0);
+  days[total-1].rate = targetBp - sumWithoutLast;
+  days[total-1].isLoss = days[total-1].rate < 0 ? 1 : 0;
   return days;
 }
 
@@ -150,8 +163,9 @@ function getPlannableTraders() {
 // rebuilt, so a re-add gets a brand-new plan for its remaining days.
 function generateTraderPlan(year, month, traderId, fromDay) {
   const db = getMainDb();
-  const fd = Math.max(1, Math.min(CYCLE_DAYS, fromDay || 1));
-  const rates = buildPlanRates(getTargetBp());
+  const total = cycleDays(year, month);
+  const fd = Math.max(1, Math.min(total, fromDay || 1));
+  const rates = buildPlanRates(getTargetBp(), total);
   const appliedDays = new Set(db.prepare('SELECT day_number FROM trader_profit_schedule WHERE trader_id=? AND cycle_year=? AND cycle_month=? AND applied=1').all(traderId, year, month).map(r => r.day_number));
   const ins = db.prepare('INSERT INTO trader_profit_schedule (trader_id,cycle_year,cycle_month,day_number,rate_bp,is_loss) VALUES (?,?,?,?,?,?)');
   return db.transaction(() => {
@@ -227,7 +241,7 @@ function copyStartDay(copy, year, month) {
   if (!copy.cycle_start_date) return 1;
   const [y, m] = copy.cycle_start_date.split('-').map(Number);
   if (y < year || (y === year && m < month)) return 1;
-  if (y > year || (y === year && m > month)) return CYCLE_DAYS + 1;
+  if (y > year || (y === year && m > month)) return cycleDays(year, month) + 1;
   const start = cycleStartDate(year, month);
   if (!start) return 1; // cycle has not started yet — earns from Day 1
   if (copy.cycle_start_date < start) return 1; // created before the cycle
@@ -243,7 +257,8 @@ function copyStartDay(copy, year, month) {
   }
   const wdEnd = end.getUTCDay();
   if (wdEnd === 0 || wdEnd === 6) count++;
-  return count > CYCLE_DAYS ? CYCLE_DAYS + 1 : count;
+  const cap = cycleDays(year, month);
+  return count > cap ? cap + 1 : count;
 }
 
 // Rotation guard (v128.51): a copy started TODAY earns from the NEXT
@@ -312,7 +327,8 @@ function rebalanceTraderPlan(year, month, traderId, editedDay, editedRate) {
     // Pool: unapplied days after the edited day. If the edited day IS
     // Day 22 there is no pool after it — use the other unapplied days.
     let pool = all.filter(d => d.applied === 0 && d.day_number > editedDay);
-    if (editedDay === CYCLE_DAYS) pool = all.filter(d => d.applied === 0 && d.day_number !== CYCLE_DAYS);
+    const lastDay = all.length ? all[all.length-1].day_number : CYCLE_DAYS;
+    if (editedDay === lastDay) pool = all.filter(d => d.applied === 0 && d.day_number !== lastDay);
     if (pool.length === 0) return; // nothing to rebalance; total may shift by delta
     const poolTotal = pool.reduce((a, d) => a + d.rate_bp, 0);
     const targetPool = poolTotal - delta;
@@ -347,7 +363,8 @@ function retargetTraderPlans(year, month, newTargetBp, oldTargetBp) {
       const appliedSum = all.filter(d => d.applied === 1).reduce((a, d) => a + d.rate_bp, 0);
       const needed = newPlanTotal - appliedSum;
       const upd = db.prepare('UPDATE trader_profit_schedule SET rate_bp=?,is_loss=? WHERE id=?');
-      const non22 = remaining.filter(d => d.day_number !== CYCLE_DAYS);
+      const lastDay = all.length ? all[all.length-1].day_number : CYCLE_DAYS;
+      const non22 = remaining.filter(d => d.day_number !== lastDay);
       const curSum = remaining.reduce((a, d) => a + d.rate_bp, 0);
       if (curSum !== 0) {
         const factor = needed / curSum;
@@ -356,10 +373,10 @@ function retargetTraderPlans(year, month, newTargetBp, oldTargetBp) {
         const per = remaining.length ? Math.round(needed / remaining.length) : 0;
         for (const d of non22) { upd.run(per, per < 0 ? 1 : 0, d.id); }
       }
-      const d22 = remaining.find(d => d.day_number === CYCLE_DAYS);
+      const d22 = remaining.find(d => d.day_number === lastDay);
       if (d22) {
         const others = db.prepare('SELECT * FROM trader_profit_schedule WHERE trader_id=? AND cycle_year=? AND cycle_month=?').all(traderId, year, month);
-        const sumOthers = others.filter(d => d.day_number !== CYCLE_DAYS).reduce((a, d) => a + d.rate_bp, 0);
+        const sumOthers = others.filter(d => d.day_number !== lastDay).reduce((a, d) => a + d.rate_bp, 0);
         const r22 = newPlanTotal - sumOthers;
         upd.run(r22, r22 < 0 ? 1 : 0, d22.id);
       }
@@ -588,7 +605,7 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
 module.exports = {
   getTargetBp, variedSplit, partTimes, dhakaNowMin, TRICKLE_START_MIN, TRICKLE_END_MIN,
   formatMinutes, formatTrickleWindow, formatDayRunTime,
-  buildPlanRates, generateTraderPlan, generateTraderPlans, getPlannableTraders,
+  buildPlanRates, cycleDays, generateTraderPlan, generateTraderPlans, getPlannableTraders,
   getTraderPlans, getTraderPlan, traderPlansExist, currentCycleDay, globalNextDay,
   copyStartDay, rebalanceTraderPlan, retargetTraderPlans,
   applyDailyPnl, applyShowcasePnl,
