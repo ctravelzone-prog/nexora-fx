@@ -77,33 +77,36 @@ Pages._campaignBanner=function(c){
 // dashboard until it expires. No dismiss button.
 Pages._userNoticeBanner=function(notices){
   var esc=function(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
-  return notices.map(function(n){
+  var css='<style>@keyframes nxGlow{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:.8;transform:scale(1.15)}}@keyframes nxShine{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}@keyframes nxPulse{0%,100%{box-shadow:0 0 0 0 var(--nxg)}50%{box-shadow:0 0 0 9px rgba(0,0,0,0)}}.nx-notice{animation:nxPulse 2.6s ease-in-out infinite}</style>';
+  return css+notices.map(function(n){
     var until=n.expires_at?new Date(n.expires_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-    // Tone by meaning: corrected/good news = green, warning = red.
     var t=(n.title||'').toLowerCase();
     var good=/correct|reactivat(ed|ion complete)|approved|success|welcome|bonus|restored|fixed/.test(t)&&!/required|warning|banned|suspend/.test(t);
-    var c=good?{main:'#22C55E',glow:'rgba(34,197,94,.45)',soft:'rgba(34,197,94,.10)',line:'rgba(34,197,94,.35)',badge:'linear-gradient(90deg,#16A34A,#22C55E)',label:'\u2713 CORRECTED'}:{main:'#F43F5E',glow:'rgba(244,63,94,.45)',soft:'rgba(244,63,94,.10)',line:'rgba(244,63,94,.35)',badge:'linear-gradient(90deg,#E11D48,#F43F5E)',label:'\u26a0 IMPORTANT'};
-    return '<div style="position:relative;border-radius:22px;overflow:hidden;margin-bottom:16px;background:radial-gradient(120% 160% at 100% 0%,'+c.soft+' 0%,rgba(0,0,0,0) 55%),linear-gradient(135deg,#0B0F17 0%,#111827 55%,#1A1207 100%);border:1px solid '+c.line+';box-shadow:0 18px 42px rgba(2,6,23,.35),0 0 0 1px rgba(255,255,255,.03) inset">'
-      +'<div style="height:4px;background:linear-gradient(90deg,'+c.main+',#FF6A00,#FFB020)"></div>'
-      +'<div style="position:absolute;top:-46px;right:-46px;width:150px;height:150px;border-radius:50%;background:'+c.glow+';filter:blur(52px);opacity:.55;pointer-events:none"></div>'
-      +'<div style="position:relative;padding:20px 20px 18px">'
-      +'<div style="display:flex;align-items:center;gap:11px">'
-      +'<div style="width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(0,0,0,.35)"><img src="/assets/logo-nx-mark-transparent.png" alt="Nexora FX" style="width:32px;height:32px;object-fit:contain"></div>'
-      +'<div style="line-height:1.15"><div style="font-weight:900;font-size:17px;letter-spacing:.03em;color:#fff">NEXORA <span style="color:#FF6A00">FX</span></div>'
-      +'<div style="font-size:10px;font-weight:800;letter-spacing:.22em;color:#94A3B8">OFFICIAL NOTICE</div></div>'
-      +'<span style="margin-left:auto;background:'+c.badge+';color:#fff;font-size:11px;font-weight:900;letter-spacing:.06em;padding:7px 12px;border-radius:999px;box-shadow:0 8px 20px '+c.glow+'">'+c.label+'</span>'
+    var c=good?{main:'#22C55E',glow:'rgba(34,197,94,.45)',soft:'rgba(34,197,94,.12)',line:'rgba(34,197,94,.40)',badge:'linear-gradient(90deg,#15803D,#22C55E,#4ADE80)',label:'\u2713 CORRECTED'}:{main:'#FB7185',glow:'rgba(244,63,94,.45)',soft:'rgba(244,63,94,.12)',line:'rgba(244,63,94,.40)',badge:'linear-gradient(90deg,#BE123C,#F43F5E,#FB7185)',label:'\u26a0 IMPORTANT'};
+    return '<div class="nx-notice" style="--nxg:'+c.glow+';position:relative;border-radius:24px;overflow:hidden;margin-bottom:16px;background:radial-gradient(130% 170% at 100% 0%,'+c.soft+' 0%,rgba(0,0,0,0) 55%),radial-gradient(90% 120% at 0% 110%,rgba(255,106,0,.16) 0%,rgba(0,0,0,0) 55%),linear-gradient(135deg,#070B13 0%,#0F172A 52%,#1C1206 100%);border:1px solid '+c.line+';box-shadow:0 22px 50px rgba(2,6,23,.45)">'
+      +'<div style="height:5px;background:linear-gradient(90deg,'+c.main+',#FF6A00,#FFC53D,#FF6A00,'+c.main+')"></div>'
+      +'<div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:26px 26px;pointer-events:none"></div>'
+      +'<div style="position:absolute;top:-60px;right:-40px;width:180px;height:180px;border-radius:50%;background:'+c.glow+';filter:blur(56px);animation:nxGlow 3.2s ease-in-out infinite;pointer-events:none"></div>'
+      +'<div style="position:absolute;top:0;bottom:0;width:70px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:nxShine 4.5s ease-in-out infinite;pointer-events:none"></div>'
+      +'<div style="position:relative;padding:22px 22px 18px">'
+      +'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
+      +'<div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;box-shadow:0 12px 26px rgba(0,0,0,.45)"><img src="/assets/logo-nx-mark-transparent.png" alt="Nexora FX" style="width:37px;height:37px;object-fit:contain"></div>'
+      +'<div style="line-height:1.12"><div style="font-weight:900;font-size:19px;letter-spacing:.04em;color:#fff">NEXORA <span style="background:linear-gradient(90deg,#FF6A00,#FFC53D);-webkit-background-clip:text;background-clip:text;color:transparent">FX</span></div>'
+      +'<div style="font-size:10px;font-weight:800;letter-spacing:.30em;color:#94A3B8;margin-top:3px">OFFICIAL NOTICE</div></div>'
+      +'<span style="margin-left:auto;background:'+c.badge+';color:#fff;font-size:11px;font-weight:900;letter-spacing:.07em;padding:8px 14px;border-radius:999px;box-shadow:0 10px 24px '+c.glow+'">'+c.label+'</span>'
       +'</div>'
-      +'<div style="display:flex;gap:14px;margin-top:18px">'
-      +'<div style="flex:0 0 auto;width:52px;height:52px;border-radius:50%;background:'+c.soft+';border:2px solid '+c.main+';color:'+c.main+';display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;box-shadow:0 0 24px '+c.glow+'">'+(good?'\u2713':'!')+'</div>'
-      +'<div style="min-width:0">'
-      +'<div style="font-weight:900;font-size:19px;line-height:1.25;color:#fff">'+esc(n.title)+'</div>'
-      +'<p style="margin:8px 0 0;font-size:13.5px;line-height:1.7;color:#CBD5E1;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:#fff">$1</strong>')+'</p>'
+      +'<div style="display:flex;gap:16px;margin-top:20px">'
+      +'<div style="flex:0 0 auto;width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 35% 30%,'+c.soft+',rgba(0,0,0,.25));border:2px solid '+c.main+';color:'+c.main+';display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;box-shadow:0 0 30px '+c.glow+',inset 0 0 18px '+c.soft+'">'+(good?'\u2713':'!')+'</div>'
+      +'<div style="min-width:0;padding-top:2px">'
+      +'<div style="font-weight:900;font-size:21px;line-height:1.22;color:#fff;letter-spacing:-.01em">'+esc(n.title)+'</div>'
+      +'<div style="width:56px;height:3px;border-radius:99px;background:linear-gradient(90deg,'+c.main+',#FF6A00);margin:10px 0 2px"></div>'
+      +'<p style="margin:8px 0 0;font-size:14px;line-height:1.75;color:#D7DEE9;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:#fff;background:'+c.soft+';padding:1px 6px;border-radius:6px">$1</strong>')+'</p>'
       +'</div></div>'
-      +'<div style="display:flex;align-items:center;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.10)">'
-      +'<img src="/assets/logo-nx-mark-transparent.png" alt="" style="width:26px;height:26px;object-fit:contain">'
-      +'<div style="line-height:1.25"><div style="font-size:13px;font-weight:900;color:#fff">Nexora FX Team</div>'
-      +'<div style="font-size:11px;color:#94A3B8;font-style:italic">Trade Smarter, Not Harder.</div></div>'
-      +(n.min_deposit_cents?'<span style="margin-left:auto;font-size:11px;color:#94A3B8;text-align:right">\uD83D\uDCCC Pinned until the required<br>deposit is completed</span>':(until?'<span style="margin-left:auto;font-size:11px;color:#94A3B8;text-align:right">\uD83D\uDCCC Pinned until<br>'+until+'</span>':''))
+      +'<div style="display:flex;align-items:center;gap:11px;margin-top:20px;padding-top:15px;border-top:1px solid rgba(255,255,255,.10)">'
+      +'<div style="width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center"><img src="/assets/logo-nx-mark-transparent.png" alt="" style="width:26px;height:26px;object-fit:contain"></div>'
+      +'<div style="line-height:1.25"><div style="font-size:13.5px;font-weight:900;color:#fff">Nexora FX Team</div>'
+      +'<div style="font-size:11.5px;color:#94A3B8;font-style:italic">Trade Smarter, Not Harder.</div></div>'
+      +(n.min_deposit_cents?'<span style="margin-left:auto;font-size:11px;font-weight:700;color:#CBD5E1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:7px 11px;border-radius:999px;text-align:right">\uD83D\uDCCC Pinned until deposit completed</span>':(until?'<span style="margin-left:auto;font-size:11px;font-weight:700;color:#CBD5E1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:7px 11px;border-radius:999px;text-align:right">\uD83D\uDCCC Pinned until '+until+'</span>':''))
       +'</div></div></div>';
   }).join('');
 };
