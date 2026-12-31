@@ -81,8 +81,9 @@ Pages._userNoticeBanner=function(notices){
     var until=n.expires_at?new Date(n.expires_at*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
     // Tone by meaning: corrected/good news = green, warning = red.
     var t=(n.title||'').toLowerCase();
+    var festive=/happy new year|new year|eid|greeting|celebrat/.test(t);
     var good=/correct|reactivat(ed|ion complete)|approved|success|welcome|bonus|restored|fixed/.test(t)&&!/required|warning|banned|suspend/.test(t);
-    var c=good?{main:'#22C55E',glow:'rgba(34,197,94,.45)',soft:'rgba(34,197,94,.10)',line:'rgba(34,197,94,.35)',badge:'linear-gradient(90deg,#16A34A,#22C55E)',label:'\u2713 CORRECTED'}:{main:'#F43F5E',glow:'rgba(244,63,94,.45)',soft:'rgba(244,63,94,.10)',line:'rgba(244,63,94,.35)',badge:'linear-gradient(90deg,#E11D48,#F43F5E)',label:'\u26a0 IMPORTANT'};
+    var c=festive?{main:'#FF6A00',glow:'rgba(255,106,0,.5)',soft:'rgba(255,106,0,.12)',line:'rgba(255,106,0,.45)',badge:'linear-gradient(90deg,#FF6A00,#FFB020)',label:'\u2726 HAPPY NEW YEAR'}:good?{main:'#22C55E',glow:'rgba(34,197,94,.45)',soft:'rgba(34,197,94,.10)',line:'rgba(34,197,94,.35)',badge:'linear-gradient(90deg,#16A34A,#22C55E)',label:'\u2713 CORRECTED'}:{main:'#F43F5E',glow:'rgba(244,63,94,.45)',soft:'rgba(244,63,94,.10)',line:'rgba(244,63,94,.35)',badge:'linear-gradient(90deg,#E11D48,#F43F5E)',label:'\u26a0 IMPORTANT'};
     return '<div style="position:relative;border-radius:22px;overflow:hidden;margin-bottom:16px;background:radial-gradient(120% 160% at 100% 0%,'+c.soft+' 0%,rgba(0,0,0,0) 55%),linear-gradient(135deg,#0B0F17 0%,#111827 55%,#1A1207 100%);border:1px solid '+c.line+';box-shadow:0 18px 42px rgba(2,6,23,.35),0 0 0 1px rgba(255,255,255,.03) inset">'
       +'<div style="height:4px;background:linear-gradient(90deg,'+c.main+',#FF6A00,#FFB020)"></div>'
       +'<div style="position:absolute;top:-46px;right:-46px;width:150px;height:150px;border-radius:50%;background:'+c.glow+';filter:blur(52px);opacity:.55;pointer-events:none"></div>'
@@ -94,7 +95,7 @@ Pages._userNoticeBanner=function(notices){
       +'<span style="margin-left:auto;background:'+c.badge+';color:#fff;font-size:11px;font-weight:900;letter-spacing:.06em;padding:7px 12px;border-radius:999px;box-shadow:0 8px 20px '+c.glow+'">'+c.label+'</span>'
       +'</div>'
       +'<div style="display:flex;gap:14px;margin-top:18px">'
-      +'<div style="flex:0 0 auto;width:52px;height:52px;border-radius:50%;background:'+c.soft+';border:2px solid '+c.main+';color:'+c.main+';display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;box-shadow:0 0 24px '+c.glow+'">'+(good?'\u2713':'!')+'</div>'
+      +'<div style="flex:0 0 auto;width:52px;height:52px;border-radius:50%;background:'+c.soft+';border:2px solid '+c.main+';color:'+c.main+';display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;box-shadow:0 0 24px '+c.glow+'">'+(festive?'\u2726':good?'\u2713':'!')+'</div>'
       +'<div style="min-width:0">'
       +'<div style="font-weight:900;font-size:19px;line-height:1.25;color:#fff">'+esc(n.title)+'</div>'
       +'<p style="margin:8px 0 0;font-size:13.5px;line-height:1.7;color:#CBD5E1;white-space:pre-line">'+esc(n.message).replace(/\*\*([^*]+)\*\*/g,'<strong style="color:#fff">$1</strong>')+'</p>'
