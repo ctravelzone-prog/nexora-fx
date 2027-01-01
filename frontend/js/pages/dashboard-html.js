@@ -30,6 +30,7 @@ Pages._db=function(b,u,dailyPnl,total,mPct,cPct,copies,kycNeeded,pending,campaig
   // Trader Cut notices (v128.28): a banned trader's 72-hour notice.
   // NOT dismissible — the owner wants every affected user to see it
   // for the full 72 hours. Sits right under the campaign banner.
+  html+=Pages._cmeHolidayBanner();
   if(userNotices&&userNotices.length) html+=Pages._userNoticeBanner(userNotices);
   if(cutNotices&&cutNotices.length) html+=Pages._cutNoticeBanner(cutNotices);
   if(pending&&pending.length) html+='<div class="card" style="padding:14px 16px;margin-bottom:16px;border:1px solid #FED7AA;background:#FFFBEB"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:16px">\u23f3</span><b style="font-size:14px">Pending Approval</b><span style="font-size:12px;color:var(--muted)">'+pending.length+' request'+(pending.length>1?'s':'')+' awaiting approval</span><button onclick="App.navigate(\'/history\')" style="margin-left:auto;background:none;border:none;color:#EA580C;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">View History \u2192</button></div>'+pending.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding-top:8px"><span>'+(x.type==='deposit'?'\u2193 Deposit':(x.type||'').indexOf('withdraw')===0?'\u2191 Withdraw':(x.type||'').replace(/_/g,' '))+' \u00b7 '+utils.fmtDate(x.created_at)+'</span><span style="font-weight:800;color:'+(x.direction==='in'?'var(--green-d)':'var(--red)')+'">'+(x.direction==='in'?'+':'-')+utils.fmtMoney(x.amount_cents)+'</span></div>';}).join('')+'</div>';
@@ -75,6 +76,18 @@ Pages._campaignBanner=function(c){
 // until it expires.
 // Pinned admin warning notice (v128.50): red banner pinned on the
 // dashboard until it expires. No dismiss button.
+
+Pages._cmeHolidayBanner=function(){
+  var H={'2027-01-01':"New Year's Day",'2027-03-26':'Good Friday','2027-12-24':'Christmas Day (observed)'};
+  var d=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Dhaka'}));
+  var ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(!H[ds]) return '';
+  return '<div style="background:linear-gradient(135deg,#1a1207,#2a1a08);border:1px solid rgba(255,106,0,.45);border-radius:16px;padding:18px 20px;margin-bottom:16px;color:#fff;text-align:center">'
+    +'<div style="font-size:11px;letter-spacing:2px;color:#FFB020;font-weight:800">MARKET CLOSED TODAY</div>'
+    +'<div style="font-size:18px;font-weight:800;margin:6px 0">'+H[ds]+' — CME Globex Holiday</div>'
+    +'<div style="font-size:13px;color:#d8c9b8">The market is closed today, so there will be no trading and no profit added today. Regular trading resumes on the next trading day.</div>'
+    +'<div style="font-size:11px;color:#FF9A40;margin-top:8px;font-weight:700">NEXORA FX</div></div>';
+};
 Pages._userNoticeBanner=function(notices){
   var esc=function(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
   return notices.map(function(n){
