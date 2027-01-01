@@ -145,6 +145,16 @@ function runAutoProfit(now = new Date(), opts = {}) {
     return { applied: false, reason: 'weekend_skip', dhakaDate: p.dateStr, weekday: p.weekday };
   }
   if (isCmeHoliday(p.dateStr)) {
+    // Holiday notice (Siam 1 Jan 2027): tell users once that day.
+    try {
+      const seen = getDb().prepare("SELECT value FROM site_settings WHERE key='cme_holiday_notice_date'").get();
+      if (!seen || seen.value !== p.dateStr) {
+        const ins = getDb().prepare("INSERT INTO notifications (user_id,title,message,type,action_url) VALUES (?,?,?,?,?)");
+        for (const u of getDb().prepare('SELECT id FROM users WHERE is_showcase=0').all())
+          ins.run(u.id, 'Market Holiday Today', 'The market is closed today for a CME Globex holiday, so there will be no trading and no profit added today. Regular trading resumes on the next trading day. - Nexora FX', 'info', '/dashboard');
+        getDb().prepare("INSERT INTO site_settings (key,value) VALUES ('cme_holiday_notice_date',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(p.dateStr);
+      }
+    } catch (_) {}
     return { applied: false, reason: 'cme_holiday_skip', dhakaDate: p.dateStr, weekday: p.weekday };
   }
   // First generation for a month that already started uses the next
