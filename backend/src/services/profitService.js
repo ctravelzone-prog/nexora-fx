@@ -82,12 +82,17 @@ function formatDayRunTime(row) {
 const CYCLE_DAYS = 22;
 // Trading days in a month (Mon-Fri count) — cycle length follows the
 // month: Feb ~20, 31-day months 23. Plan generation uses this.
+// CME Globex full-closure holidays (Siam 1 Jan 2027): not trading days,
+// no profit applies. Early-halt days still count (market open).
+const CME_FULL_CLOSURE = new Set(['2027-01-01','2027-03-26','2027-12-24']);
+function isCmeHoliday(dateStr){ return CME_FULL_CLOSURE.has(dateStr); }
 function cycleDays(year, month) {
   let n = 0;
   const d = new Date(Date.UTC(year, month - 1, 1));
   while (d.getUTCMonth() === month - 1) {
     const wd = d.getUTCDay();
-    if (wd !== 0 && wd !== 6) n++;
+    const ds=d.toISOString().slice(0,10);
+    if (wd !== 0 && wd !== 6 && !CME_FULL_CLOSURE.has(ds)) n++;
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return n;
@@ -604,7 +609,7 @@ function applyDailyPnl(yr, mo, day, targetUserId, opts) {
 module.exports = {
   getTargetBp, variedSplit, partTimes, dhakaNowMin, TRICKLE_START_MIN, TRICKLE_END_MIN,
   formatMinutes, formatTrickleWindow, formatDayRunTime,
-  buildPlanRates, cycleDays, generateTraderPlan, generateTraderPlans, getPlannableTraders,
+  buildPlanRates, cycleDays, isCmeHoliday, generateTraderPlan, generateTraderPlans, getPlannableTraders,
   getTraderPlans, getTraderPlan, traderPlansExist, currentCycleDay, globalNextDay,
   copyStartDay, rebalanceTraderPlan, retargetTraderPlans,
   applyDailyPnl, applyShowcasePnl,

@@ -19,7 +19,7 @@
 //   month's trader plans once, so the next cycle is ready. If auto is
 //   OFF, no generation happens — admin clicks Generate after 22 days.
 const { getDb, getMainDb, getShowcaseDb } = require('../models/database');
-const { generateTraderPlans, traderPlansExist, currentCycleDay, globalNextDay, getTraderPlans, applyDailyPnl, formatTrickleWindow, formatMinutes, TRICKLE_START_MIN } = require('./profitService');
+const { generateTraderPlans, traderPlansExist, currentCycleDay, globalNextDay, getTraderPlans, applyDailyPnl, isCmeHoliday, formatTrickleWindow, formatMinutes, TRICKLE_START_MIN } = require('./profitService');
 
 // Returns the year/month/day of a Date in Asia/Dhaka time.
 function dhakaParts(date) {
@@ -143,6 +143,9 @@ function runAutoProfit(now = new Date(), opts = {}) {
   const p = dhakaParts(now);
   if (p.isWeekend) {
     return { applied: false, reason: 'weekend_skip', dhakaDate: p.dateStr, weekday: p.weekday };
+  }
+  if (isCmeHoliday(p.dateStr)) {
+    return { applied: false, reason: 'cme_holiday_skip', dhakaDate: p.dateStr, weekday: p.weekday };
   }
   // First generation for a month that already started uses the next
   // unapplied day of the legacy global schedule as the start day
